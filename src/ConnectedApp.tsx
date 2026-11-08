@@ -365,7 +365,7 @@ export default function ConnectedApp() {
           <label>Address<input value={newCustomerAddress} onChange={e=>setNewCustomerAddress(e.target.value)}/></label>
         </div>
         <button className="primary" disabled={busy} onClick={()=>void execute(createCustomer)}>{editingCustomerId?'Save changes':'Save new customer'}</button>
-        {editingCustomerId && <button className="secondary" onClick={()=>{setEditingCustomerId('');setNewCustomerName('');setNewCustomerEmail('');setNewCustomerPhone('');setNewCustomerAddress('');}}>Cancel edit</button>
+        {editingCustomerId && <button className="secondary" onClick={()=>{setEditingCustomerId('');setNewCustomerName('');setNewCustomerEmail('');setNewCustomerPhone('');setNewCustomerAddress('');}}>Cancel edit</button>}
       </section>}
       {tab==='history' && <section className="panel no-print"><h2>Approved customer quotes</h2>{archive.length===0?<p>No approved quotes yet.</p>:<div className="history-list">{archive.map((p,i)=><button key={p.quoteId+'-'+p.version+'-'+i} onClick={()=>{setViewing(p);setTab('quotes');}}><strong>{p.quoteNumber} · v{p.version}</strong><span>{p.customerName} — {aud(p.grossCents)}</span></button>)}</div>}</section>}
       {tab==='quotes' && <><section className="panel no-print"><div className="panel-heading"><div><span className="eyebrow">PERSISTED WORKSPACE JOBS</span><h2>Saved drafts ({drafts.length})</h2></div></div>
