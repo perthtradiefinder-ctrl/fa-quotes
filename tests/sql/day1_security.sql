@@ -98,23 +98,47 @@ select test.must_reject(
   format('select public.approve_quote_revision(%L::uuid,1,0)',:'ra'),
   'stale draft cannot be approved without current edit counter');
 
-select public.approve_quote_revision(:'ra'::uuid,1,1) as approved_json \gset
+select test.must_reject(
+  format('select public.replace_draft_lines(%L::uuid,1,%L::jsonb,1,%L,%L,%L::uuid)',
+    :'ra',
+    '[{"label":"Cannot change","kind":"other","quantityMilli":1000,"unitPriceCents":500,"taxBasis":"inclusive"}]',
+    'Wrong customer','Perth','44444444-4444-4444-8444-444444444444'),
+  'draft cannot attach a customer from another workspace');
+select test.ok((public.replace_draft_lines(
+  :'ra'::uuid,1,
+  '[{"label":"Supply and installation","kind":"installation","quantityMilli":1000,"unitPriceCents":450000,"taxBasis":"inclusive"},
+    {"label":"Additional preparation","kind":"preparation","quantityMilli":1000,"unitPriceCents":45000,"taxBasis":"inclusive"}]'::jsonb,
+  1,'Revised residential paving','Carramar WA',
+  '33333333-3333-4333-8333-333333333333'
+)->>'editCounter')::integer=2,
+  'saving job title, address, customer and line items is one version-guarded operation');
+select public.approve_quote_revision(:'ra'::uuid,1,2) as approved_json \gset
 -- Approved response and database freeze are authoritative. No cost/margin fields in payload.
 select test.ok((approved_payload->>'grossCents')::numeric=495000
   and (approved_payload->>'netCents')::numeric=450000
   and (approved_payload->>'gstCents')::numeric=45000,
   'AUD 4500 + 450 equals 4950 including GST, 450 GST')
 from public.quote_revisions where id=:'ra'::uuid;
-select test.ok(approved_payload->>'customerName'='Quote customer'
-  and approved_payload->>'contractorName'='A Paving',
-  'customer and business headers frozen in server approval snapshot')
+select test.ok(approved_payload->>'customerName'='Alice Customer'
+  and approved_payload->>'contractorName'='A Paving'
+  and approved_payload->>'projectTitle'='Revised residential paving'
+  and approved_payload->>'siteAddress'='Carramar WA',
+  'latest customer, job and business details frozen in approval snapshot')
 from public.quote_revisions where id=:'ra'::uuid;
 select test.ok(not (approved_payload::text ~* 'internal_cost|margin|profit'),
   'customer export excludes cost and margin fields')
 from public.quote_revisions where id=:'ra'::uuid;
+update public.customers set name='Customer updated later'
+  where id='33333333-3333-4333-8333-333333333333';
+update public.workspaces set name='A Paving New Name'
+  where id='11111111-1111-4111-8111-111111111111';
+select test.ok((approved_payload->>'customerName')='Alice Customer'
+  and (approved_payload->>'contractorName')='A Paving',
+  'approved customer and contractor details remain unchanged after editing live records')
+from public.quote_revisions where id=:'ra'::uuid;
 
 select test.must_reject(
-  format('select public.approve_quote_revision(%L::uuid,1,1)',:'ra'),
+  format('select public.approve_quote_revision(%L::uuid,1,2)',:'ra'),
   'reapproval of an approved revision denied');
 update public.quote_revisions set notes='tamper' where id=:'ra'::uuid;
 select test.ok((select notes is null from public.quote_revisions where id=:'ra'::uuid),
