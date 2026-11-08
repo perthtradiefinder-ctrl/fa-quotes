@@ -1,22 +1,21 @@
-# FA-Quotes: build gates
-Status is conservative. A checked source file is not evidence of a deployed integration.
+# FA-Quotes: verified and outstanding development gates
 
 ## Implemented in source
-- Domain pricing with integer cents, GST included/excluded, thousandths quantities and tests.
-- Static React mobile-first in-memory quote UI, rate book, approved-only print layout.
-- Supabase migration defining tenant workspace, RLS, ratebooks, catalogues, immutable approval, follow-up schedules, accounting metadata.
-- Github Actions test/build workflow (requires CI results before claiming a passing build).
+- React/TypeScript mobile-first contractor portal and separate unconnected demo mode.
+- Deterministic AUD cents/GST domain, validation tests and approved-only customer output.
+- Authenticated staging portal code: Supabase email OTP, workspace creation/selection, contractor rate book, atomic quote draft creation/changes, approval, revised drafts, approved history and print/save-PDF.
+- Staging-only SQL migrations 001–003: RLS, membership helpers, tenant-aware composite foreign keys, immutable approved revisions, atomic server-recalculated approval and version-aware edit RPCs.
+- GitHub Actions npm install, TypeScript build and domain tests. Check the actual PR workflow status for the latest commit.
 
-## Required before real customers
-1. Execute migration in *new* staging Supabase, audit permissions using 2+ separate authenticated business accounts. Verify cross-tenant read/write/delete and cross-tenant FK abuse are blocked.
-2. Connect Supabase Auth and persist workspaces, customers, suppliers, ratebooks, quotes and revisions; remove seeded demo data from authenticated flows.
-3. Move all approval UI state to the database RPC. Approval requires version compare and server-generated snapshot.
-4. Build a versioned downloadable PDF from approved_payload only; test business branding, quote totals and internal-cost non-disclosure. Print-to-PDF is a preview, not a server PDF service.
-5. Add quote delivery with explicit business consent, message audit log and idempotent follow-ups; no real emails/SMS until authorised.
-6. Implement Xero in staging first; then MYOB and QuickBooks with token vault, callbacks and accounting reconciliation.
-7. Complete Playwright mobile Safari/Chromium, accessibility, fixture and database-integration tests.
-8. Add formal rate-book versioning, supplier catalogue permissions/verification, custom logo, GST treatment, invoices and subscription billing only after security gates.
-9. Independently review Australian business legal terms, GST presentation, security and backup/restore before production.
+## Not yet verified externally
+1. **Dedicated staging Supabase:** create a new project; apply migrations 001–003 and test with two independent signed-in contractors.
+2. Audit RLS, SECURITY DEFINER routines, workspace roles and concurrent revision updates on real PostgreSQL. Explicitly test cross-tenant SELECT/INSERT/UPDATE/DELETE and cross-tenant FK inserts.
+3. Complete mobile Safari/Chromium UI tests, accessibility, email link sign-in and PDF layout tests.
+4. Build a downloadable, versioned **server-generated PDF** from approved_payload, apply custom company logo/ABN details and validate that no cost/margin fields leak. Browser Print/Save-as-PDF is currently the only export route.
+5. Build contractor/customer contact details, quote delivery with explicit consent, recipient actions, audit trail, idempotent follow-up reminders and failure handling. No real outbound messages are authorised yet.
+6. Implement staged Xero OAuth/contact/invoice sync, then MYOB, then QuickBooks. Keep access/refresh tokens out of public tables and browser bundles.
+7. Supplier product/variation catalogue with image permission register, rate-book versioning and pricing verification.
+8. Add staged subscriptions, tenant lifecycle, backup/restore, observability and an incident response plan. No billing or public launch without separate sign-off.
 
-### Do not do
-No live deploys, billable providers, production credentials, customer communications, changes to legacy MakQuote, or external supplier scraping without approval.
+## Hard boundaries
+No billable services, public launch, live customer email/SMS, accounting sync, changes to existing MakQuote/trade-quote-bot, or scraping suppliers without approval. Do not treat passing CI as database integration or security sign-off.
