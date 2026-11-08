@@ -155,7 +155,7 @@ export default function ConnectedApp() {
     setProjectTitle('Residential paving');setJobAddress('');setTab('quotes');
   }
   function selectCustomer(id:string) {
-    setExistingCustomerId(id);
+    setExistingCustomerId(id);setDirty(true);
     const customer=customers.find(c=>c.id===id);
     setCustomerName(customer?.name??'');
     setCustomerEmail(customer?.email??'');
@@ -163,6 +163,7 @@ export default function ConnectedApp() {
     setCustomerAddress(customer?.address??'');
   }
   async function resumeDraft(draft:DraftSummary) {
+    if (dirty) throw new Error('Save or discard unsaved changes before opening another draft');
     const {data,error:dbError}=await client.from('quote_lines')
       .select('id,label,kind,quantity_milli,unit_price_cents,tax_basis')
       .eq('workspace_id',workspaceId).eq('revision_id',draft.revisionId).order('sort_order');
@@ -196,12 +197,15 @@ export default function ConnectedApp() {
     } else {
       const {data,error:dbError} = await client.rpc('replace_draft_lines',{
         p_revision_id:ticket.revisionId,p_expected_version:ticket.version,
-      p_lines:payload,p_expected_edit_counter:ticket.editCounter
+      p_lines:payload,p_expected_edit_counter:ticket.editCounter,
+      p_project_title:projectTitle,p_job_address:jobAddress,
+      p_customer_id:existingCustomerId||ticket.customerId||null
       });
       if (dbError) throw dbError;
       const nextCounter=Number(data?.editCounter);
       if (!Number.isSafeInteger(nextCounter)) throw new Error('Server did not return a new edit counter');
-      setTicket({...ticket,editCounter:nextCounter});
+      setTicket({...ticket,editCounter:nextCounter,
+        customerId:existingCustomerId||ticket.customerId});
       setDirty(false);setNotice('Saved draft lines updated.');
       await refreshRatesAndArchive(workspaceId);
     }
@@ -373,15 +377,15 @@ export default function ConnectedApp() {
         <section className="portal-left no-print">
           <article className="panel"><div className="panel-heading"><div><span className="eyebrow">CONTRACTOR QUOTE</span><h2>{ticket?.quoteNumber ?? 'New quotation'}</h2></div><span className="state">{approved?'Approved':ticket?'Saved draft':'Unsaved draft'} {ticket? 'v'+ticket.version:''}</span></div>
             <div className="field-grid">
-              <label>Existing customer / new customer<select value={existingCustomerId} disabled={!!ticket} onChange={e=>selectCustomer(e.target.value)}>
+              <label>Existing customer / new customer<select value={existingCustomerId} disabled={!!approved} onChange={e=>selectCustomer(e.target.value)}>
                 <option value="">New customer</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
               </select></label>
               <label>Customer name<input value={customerName} disabled={!!ticket||!!existingCustomerId} onChange={e=>setCustomerName(e.target.value)} /></label>
               <label>Customer email<input type="email" value={customerEmail} disabled={!!ticket||!!existingCustomerId} onChange={e=>setCustomerEmail(e.target.value)}/></label>
               <label>Customer phone<input value={customerPhone} disabled={!!ticket||!!existingCustomerId} onChange={e=>setCustomerPhone(e.target.value)}/></label>
               <label>Customer address<input value={customerAddress} disabled={!!ticket||!!existingCustomerId} onChange={e=>setCustomerAddress(e.target.value)}/></label>
-              <label>Project title<input value={projectTitle} disabled={!!ticket} onChange={e=>setProjectTitle(e.target.value)} /></label>
-              <label>Job location<input value={jobAddress} disabled={!!ticket} onChange={e=>setJobAddress(e.target.value)} /></label>
+              <label>Project title<input value={projectTitle} disabled={!!approved} onChange={e=>{setProjectTitle(e.target.value);setDirty(true);}} /></label>
+              <label>Job location<input value={jobAddress} disabled={!!approved} onChange={e=>{setJobAddress(e.target.value);setDirty(true);}} /></label>
             </div>
           </article>
           <article className="panel"><h2>Pricing and quantities</h2>{lines.map((line,i)=><div className="line-editor" key={line.id}>
@@ -399,7 +403,7 @@ export default function ConnectedApp() {
             {!approved && <button className="primary" disabled={busy||!totals} onClick={()=>void execute(saveDraft)}>{ticket?'Update saved draft':'Save new quote draft'}</button>}
             {ticket&&!approved && <button className="secondary" disabled={busy||dirty} onClick={()=>void execute(approveCurrent)}>Approve saved revision</button>}
             {approved && <button className="secondary" disabled={busy} onClick={()=>void execute(revise)}>Create a new draft revision</button>}
-            <button className="secondary" disabled={busy} onClick={newQuote}>New separate quote</button>
+            <button className="secondary" disabled={busy} onClick={()=>{if (!dirty || window.confirm('Discard unsaved changes and start a new quote?')) newQuote();}}>New separate quote</button>
             {visibleApproved && <button className="secondary" onClick={()=>window.print()}>Print / Save approved PDF</button>}
           </article>
           <p className="muted">No customer emails, SMS, invoices or accounting sync are enabled.</p>
