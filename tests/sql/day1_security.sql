@@ -83,9 +83,9 @@ from public.quote_revisions where id=:'ra'::uuid;
 select test.must_reject(
   format('select public.approve_quote_revision(%L::uuid,1)',:'ra'),
   'reapproval of an approved revision denied');
-select test.must_reject(
-  format('update public.quote_revisions set notes=%L where id=%L::uuid','tamper',:'ra'),
-  'approved revision update denied');
+update public.quote_revisions set notes='tamper' where id=:'ra'::uuid;
+select test.ok((select notes is null from public.quote_revisions where id=:'ra'::uuid),
+  'approved revision notes remain immutable even when RLS silently filters update');
 select test.must_reject(
   format('delete from public.quote_lines where revision_id=%L::uuid',:'ra'),
   'approved line deletion denied');
