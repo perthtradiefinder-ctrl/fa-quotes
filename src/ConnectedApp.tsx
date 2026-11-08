@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import type {User} from '@supabase/supabase-js';
 import {supabase} from './data/client';
 import {aud, calculateQuote, type CalculatedLine, type PricingLine, type LineKind, type TaxBasis} from './domain/quote';
@@ -23,6 +23,7 @@ function safeError(error: unknown): string {
 }
 export default function ConnectedApp() {
   const [checkingAuth,setCheckingAuth] = useState(true);
+  const requestSequence=useRef(0);
   const [user,setUser] = useState<User|null>(null);
   const [email,setEmail] = useState('');
   const [workspaces,setWorkspaces] = useState<Workspace[]>([]);
@@ -85,9 +86,19 @@ export default function ConnectedApp() {
     void refreshWorkspaces();
   },[user?.id]);
   useEffect(() => {
-    if (!workspaceId) {setRates([]);setCustomers([]);setSuppliers([]);setDrafts([]);setArchive([]);return;}
-    void refreshRatesAndArchive(workspaceId);
+    setEditingRateId('');setEditingCustomerId('');setEditingSupplierId('');
+    setRateLabel('');setSupplierName('');setSupplierWebsite('');
+    setNewCustomerName('');setNewCustomerEmail('');setNewCustomerPhone('');setNewCustomerAddress('');
     setTicket(null);setApproved(null);setViewing(null);setLines([newLine()]);setDirty(false);
+    setCustomerName('');setCustomerEmail('');setCustomerPhone('');setCustomerAddress('');
+    setExistingCustomerId('');setProjectTitle('Residential paving');setJobAddress('');
+    setError('');setNotice('');
+    if (!workspaceId) {
+      requestSequence.current++;
+      setRates([]);setCustomers([]);setSuppliers([]);setDrafts([]);setArchive([]);
+      return;
+    }
+    void refreshRatesAndArchive(workspaceId);
   },[workspaceId]);
   useEffect(() => {
     const w=workspaces.find(w=>w.id===workspaceId);
@@ -104,6 +115,7 @@ export default function ConnectedApp() {
     setWorkspaces(items);setWorkspaceId(current => items.some(x => x.id === current) ? current : (items[0]?.id ?? ''));
   }
   async function refreshRatesAndArchive(id:string) {
+    const currentRequest=++requestSequence.current;
     const [priceResponse,revisionsResponse,customerResponse,draftResponse,supplierResponse] = await Promise.all([
       client.from('rate_book_items').select('id,label,unit,kind,unit_price_cents,tax_basis').eq('workspace_id',id).order('label'),
       client.from('quote_revisions').select('approved_payload').eq('workspace_id',id).eq('status','approved').order('approved_at',{ascending:false}).limit(30),
@@ -112,14 +124,15 @@ export default function ConnectedApp() {
       client.from('suppliers').select('id,name,website').eq('workspace_id',id).order('name').limit(250)
     ]);
     const dbError=priceResponse.error??revisionsResponse.error??customerResponse.error??draftResponse.error??supplierResponse.error;
-    if (dbError) {setError(dbError.message);return;}
+    if (dbError) {if(currentRequest===requestSequence.current)setError(dbError.message);return;}
     const loadedCustomers=(customerResponse.data??[]) as Customer[];
     const rows=draftResponse.data??[];
     const quoteIds=[...new Set(rows.map(row=>row.quote_id))];
     const quoteResponse=quoteIds.length
       ? await client.from('quotes').select('id,customer_id,quote_number,project_title,job_address').eq('workspace_id',id).in('id',quoteIds)
       : {data:[],error:null};
-    if (quoteResponse.error) {setError(quoteResponse.error.message);return;}
+    if (quoteResponse.error) {if(currentRequest===requestSequence.current)setError(quoteResponse.error.message);return;}
+    if (currentRequest!==requestSequence.current) return;
     const quoteMap=new Map((quoteResponse.data??[]).map(q=>[q.id,q]));
     const customerMap=new Map(loadedCustomers.map(c=>[c.id,c]));
     setRates((priceResponse.data??[]) as Rate[]);
@@ -395,7 +408,7 @@ export default function ConnectedApp() {
       </section>}
       {tab==='customers' && <section className="panel no-print"><span className="eyebrow">CONTRACTOR CUSTOMER RECORDS</span><h2>Customers</h2>
         {customers.length===0?<p>No customers saved yet.</p>:<div className="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Actions</th></tr></thead><tbody>
-          {customers.map(c=><tr key={c.id}><td>{c.name}</td><td>{c.email||'—'}</td><td>{c.phone||'—'}</td><td><button className="secondary" onClick={()=>{newQuote();selectCustomer(c.id);}}>Quote</button> <button className="secondary" onClick={()=>beginCustomerEdit(c)}>Edit</button></td></tr>)}
+          {customers.map(c=><tr key={c.id}><td>{c.name}</td><td>{c.email||'—'}</td><td>{c.phone||'—'}</td><td><button className="secondary" onClick={()=>{if (!dirty || window.confirm('Discard unsaved edits and quote this customer?')){newQuote();selectCustomer(c.id);}}}>Quote</button> <button className="secondary" onClick={()=>beginCustomerEdit(c)}>Edit</button></td></tr>)}
         </tbody></table></div>}
         <h3>{editingCustomerId?'Edit customer':'New customer'}</h3><div className="field-grid">
           <label>Customer name<input value={newCustomerName} onChange={e=>setNewCustomerName(e.target.value)}/></label>
@@ -417,7 +430,7 @@ export default function ConnectedApp() {
           <article className="panel"><div className="panel-heading"><div><span className="eyebrow">CONTRACTOR QUOTE</span><h2>{ticket?.quoteNumber ?? 'New quotation'}</h2></div><span className="state">{approved?'Approved':ticket?'Saved draft':'Unsaved draft'} {ticket? 'v'+ticket.version:''}</span></div>
             <div className="field-grid">
               <label>Existing customer / new customer<select value={existingCustomerId} disabled={!!approved} onChange={e=>selectCustomer(e.target.value)}>
-                <option value="">New customer</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+                <option value="" disabled={!!ticket}>New customer</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
               </select></label>
               <label>Customer name<input value={customerName} disabled={!!ticket||!!existingCustomerId} onChange={e=>setCustomerName(e.target.value)} /></label>
               <label>Customer email<input type="email" value={customerEmail} disabled={!!ticket||!!existingCustomerId} onChange={e=>setCustomerEmail(e.target.value)}/></label>
