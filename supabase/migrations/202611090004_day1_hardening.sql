@@ -55,6 +55,10 @@ create trigger quotes_identity_guard before update on public.quotes
   for each row execute function private.guard_tenant_identity();
 create trigger revision_identity_guard before update on public.quote_revisions
   for each row execute function private.guard_tenant_identity();
+create trigger followup_identity_guard before update on public.followup_schedules
+  for each row execute function private.guard_tenant_identity();
+create trigger accounting_identity_guard before update on public.accounting_connections
+  for each row execute function private.guard_tenant_identity();
 
 create function private.guard_revision_lineage()
 returns trigger language plpgsql set search_path = ''
@@ -151,7 +155,8 @@ grant execute on function public.create_quote_draft(uuid,text,text,text,jsonb,te
 
 drop function public.replace_draft_lines(uuid,integer,jsonb);
 create function public.replace_draft_lines(
-  p_revision_id uuid, p_expected_version integer, p_lines jsonb, p_expected_edit_counter integer
+  p_revision_id uuid, p_expected_version integer, p_lines jsonb, p_expected_edit_counter integer,
+  p_project_title text default null, p_job_address text default null, p_customer_id uuid default null
 ) returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
@@ -174,6 +179,23 @@ begin
       jsonb_array_length(p_lines) not between 1 and 100 then
     raise exception 'Quote needs between 1 and 100 lines';
   end if;
+  if p_project_title is not null then
+    if nullif(trim(p_project_title),'') is null or length(p_project_title)>200 then
+      raise exception 'Project title is required (200 characters maximum)';
+    end if;
+  end if;
+  if p_customer_id is not null and not exists(
+    select 1 from public.customers c
+    where c.id=p_customer_id and c.workspace_id=v_revision.workspace_id) then
+    raise exception 'Customer not found in this workspace';
+  end if;
+  if p_project_title is not null or p_job_address is not null or p_customer_id is not null then
+    update public.quotes set
+      project_title=coalesce(nullif(trim(p_project_title),''),project_title),
+      job_address=coalesce(p_job_address,job_address),
+      customer_id=coalesce(p_customer_id,customer_id)
+    where id=v_revision.quote_id and workspace_id=v_revision.workspace_id;
+  end if;
   delete from public.quote_lines
     where workspace_id=v_revision.workspace_id and revision_id=v_revision.id;
   for v_line in select value from jsonb_array_elements(p_lines) loop
@@ -194,8 +216,8 @@ begin
 end;
 $$;
 
-revoke all on function public.replace_draft_lines(uuid,integer,jsonb,integer) from public,anon;
-grant execute on function public.replace_draft_lines(uuid,integer,jsonb,integer) to authenticated;
+revoke all on function public.replace_draft_lines(uuid,integer,jsonb,integer,text,text,uuid) from public,anon;
+grant execute on function public.replace_draft_lines(uuid,integer,jsonb,integer,text,text,uuid) to authenticated;
 
 drop function public.approve_quote_revision(uuid,integer);
 create function public.approve_quote_revision(p_revision_id uuid, p_expected_version integer, p_expected_edit_counter integer)
