@@ -1,0 +1,237 @@
+import {useEffect, useMemo, useState} from 'react';
+import type {User} from '@supabase/supabase-js';
+import {supabase} from './data/client';
+import {aud, calculateQuote, type CalculatedLine, type PricingLine, type LineKind, type TaxBasis} from './domain/quote';
+import {parseAudCents, parseQuantityMilli} from './domain/parse';
+type Workspace = {id:string; name:string; abn:string|null};
+type Rate = {id:string;label:string;unit:string;kind:LineKind;unit_price_cents:number;tax_basis:TaxBasis};
+type DraftTicket = {quoteId:string;quoteNumber:string;revisionId:string;version:number};
+type ApprovedPayload = {quoteId:string;quoteNumber:string;version:number;currency:'AUD';
+  contractorName:string;contractorAbn:string|null;customerName:string;projectTitle:string;
+  siteAddress:string|null;approvedAt:string;lines:CalculatedLine[];
+  netCents:number;gstCents:number;grossCents:number};
+const newLine = (): PricingLine => ({
+  id:crypto.randomUUID(),label:'Paving installation',kind:'installation',
+  quantityMilli:1000,unitPriceCents:0,taxBasis:'inclusive'
+});
+const client = supabase!;
+function safeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+export default function ConnectedApp() {
+  const [checkingAuth,setCheckingAuth] = useState(true);
+  const [user,setUser] = useState<User|null>(null);
+  const [email,setEmail] = useState('');
+  const [workspaces,setWorkspaces] = useState<Workspace[]>([]);
+  const [workspaceId,setWorkspaceId] = useState('');
+  const [workspaceName,setWorkspaceName] = useState('');
+  const [rates,setRates] = useState<Rate[]>([]);
+  const [rateLabel,setRateLabel] = useState('');
+  const [ratePrice,setRatePrice] = useState('0.00');
+  const [rateUnit,setRateUnit] = useState('m²');
+  const [customerName,setCustomerName] = useState('');
+  const [projectTitle,setProjectTitle] = useState('Residential paving');
+  const [jobAddress,setJobAddress] = useState('');
+  const [lines,setLines] = useState<PricingLine[]>([newLine()]);
+  const [ticket,setTicket] = useState<DraftTicket|null>(null);
+  const [dirty,setDirty] = useState(false);
+  const [approved,setApproved] = useState<ApprovedPayload|null>(null);
+  const [archive,setArchive] = useState<ApprovedPayload[]>([]);
+  const [viewing,setViewing] = useState<ApprovedPayload|null>(null);
+  const [tab,setTab] = useState<'quotes'|'rates'|'history'>('quotes');
+  const [busy,setBusy] = useState(false);
+  const [notice,setNotice] = useState('');
+  const [error,setError] = useState('');
+  const totals = useMemo(() => {try {return calculateQuote(lines);}catch{return null;}},[lines]);
+  const selectedWorkspace = workspaces.find(w => w.id === workspaceId);
+  const visibleApproved = viewing ?? approved;
+
+  useEffect(() => {
+    let alive = true;
+    void client.auth.getUser().then(({data}) => {if (alive) setUser(data.user);}).finally(() => {if (alive) setCheckingAuth(false);});
+    const {data:{subscription}} = client.auth.onAuthStateChange((_event,session) => {
+      if (alive) setUser(session?.user ?? null);
+    });
+    return () => {alive=false;subscription.unsubscribe();};
+  },[]);
+  useEffect(() => {
+    if (!user) {setWorkspaces([]);setWorkspaceId('');return;}
+    void refreshWorkspaces();
+  },[user?.id]);
+  useEffect(() => {
+    if (!workspaceId) {setRates([]);setArchive([]);return;}
+    void refreshRatesAndArchive(workspaceId);
+    setTicket(null);setApproved(null);setViewing(null);setLines([newLine()]);setDirty(false);
+  },[workspaceId]);
+  async function refreshWorkspaces() {
+    const {data,error:dbError} = await client.from('workspaces').select('id,name,abn').order('created_at');
+    if (dbError) {setError(dbError.message);return;}
+    const items = (data ?? []) as Workspace[];
+    setWorkspaces(items);setWorkspaceId(current => items.some(x => x.id === current) ? current : (items[0]?.id ?? ''));
+  }
+  async function refreshRatesAndArchive(id:string) {
+    const [priceResponse,revisionsResponse] = await Promise.all([
+      client.from('rate_book_items').select('id,label,unit,kind,unit_price_cents,tax_basis').eq('workspace_id',id).order('label'),
+      client.from('quote_revisions').select('approved_payload').eq('workspace_id',id).eq('status','approved').order('approved_at',{ascending:false}).limit(30)
+    ]);
+    if (priceResponse.error || revisionsResponse.error) {
+      setError(priceResponse.error?.message ?? revisionsResponse.error?.message ?? 'Could not load workspace');
+      return;
+    }
+    setRates((priceResponse.data ?? []) as Rate[]);
+    setArchive((revisionsResponse.data ?? []).flatMap(r => r.approved_payload ? [r.approved_payload as ApprovedPayload] : []));
+  }
+  async function execute(action:()=>Promise<void>) {
+    setBusy(true);setError('');setNotice('');
+    try {await action();} catch (e) {setError(safeError(e));} finally {setBusy(false);}
+  }
+  function updateLine(id:string, patch:Partial<PricingLine>) {
+    setLines(old => old.map(l => l.id === id ? {...l,...patch}:l));setDirty(true);
+  }
+  function setNumeric(id:string,field:'unitPriceCents'|'quantityMilli',value:string) {
+    try {updateLine(id,{[field]:field==='unitPriceCents'?parseAudCents(value):parseQuantityMilli(value)});setError('');}
+    catch(e) {setError(safeError(e));}
+  }
+  function addRateLine(rate:Rate) {
+    setLines(old => [...old,{id:crypto.randomUUID(),label:rate.label,kind:rate.kind,
+      quantityMilli:1000,unitPriceCents:rate.unit_price_cents,taxBasis:rate.tax_basis}]);
+    setDirty(true);
+  }
+  function serialisableLines() {
+    if (!totals) throw new Error('Correct the quote lines before saving');
+    return lines.map(l => ({label:l.label,kind:l.kind,quantityMilli:l.quantityMilli,
+      unitPriceCents:l.unitPriceCents,taxBasis:l.taxBasis}));
+  }
+  function newQuote() {
+    setTicket(null);setApproved(null);setViewing(null);setLines([newLine()]);setDirty(false);
+    setCustomerName('');setProjectTitle('Residential paving');setJobAddress('');setTab('quotes');
+  }
+  async function saveDraft() {
+    if (!workspaceId) throw new Error('Select a business workspace');
+    const payload = serialisableLines();
+    if (!ticket) {
+      const {data,error:dbError} = await client.rpc('create_quote_draft',{
+        p_workspace_id:workspaceId,p_customer_name:customerName,p_project_title:projectTitle,
+        p_job_address:jobAddress,p_lines:payload
+      });
+      if (dbError) throw dbError;
+      setTicket(data as DraftTicket);setDirty(false);setNotice('Draft saved in your workspace.');
+    } else {
+      const {error:dbError} = await client.rpc('replace_draft_lines',{
+        p_revision_id:ticket.revisionId,p_expected_version:ticket.version,p_lines:payload
+      });
+      if (dbError) throw dbError;
+      setDirty(false);setNotice('Saved draft lines updated.');
+    }
+  }
+  async function approveCurrent() {
+    if (!ticket || dirty) throw new Error('Save the draft before approving');
+    const {data,error:dbError} = await client.rpc('approve_quote_revision',{
+      p_revision_id:ticket.revisionId,p_expected_version:ticket.version
+    });
+    if (dbError) throw dbError;
+    const snapshot = data as ApprovedPayload;
+    setApproved(snapshot);setViewing(null);setArchive(old=>[snapshot,...old]);
+    setNotice('Version approved and locked. Customer-safe export is available.');
+  }
+  async function revise() {
+    if (!ticket || !approved) throw new Error('An approved version is required');
+    const {data,error:dbError} = await client.rpc('create_next_quote_revision',{
+      p_workspace_id:workspaceId,p_quote_id:ticket.quoteId,p_approved_revision_id:ticket.revisionId
+    });
+    if (dbError) throw dbError;
+    const next = data as {revisionId:string;version:number};
+    setTicket({...ticket,revisionId:next.revisionId,version:next.version});
+    setLines(approved.lines.map(l => ({id:crypto.randomUUID(),label:l.label,kind:l.kind,
+      quantityMilli:l.quantityMilli,unitPriceCents:l.unitPriceCents,taxBasis:l.taxBasis})));
+    setApproved(null);setViewing(null);setDirty(false);
+    setNotice('New draft revision created. Original approved version remains locked.');
+  }
+  async function createWorkspace() {
+    if (!user) throw new Error('Sign-in required');
+    if (!workspaceName.trim()) throw new Error('Enter a business name');
+    const {error:dbError} = await client.from('workspaces')
+      .insert({name:workspaceName.trim(),created_by:user.id});
+    if (dbError) throw dbError;
+    setWorkspaceName('');await refreshWorkspaces();
+  }
+  async function createRate() {
+    if (!rateLabel.trim() || !workspaceId) throw new Error('Enter a rate description');
+    const price = parseAudCents(ratePrice);
+    const {error:dbError} = await client.from('rate_book_items').insert({
+      workspace_id:workspaceId,label:rateLabel.trim(),kind:'supply',
+      unit:rateUnit,unit_price_cents:price,tax_basis:'inclusive'
+    });
+    if (dbError) throw dbError;
+    setRateLabel('');await refreshRatesAndArchive(workspaceId);setNotice('Contractor rate added (GST-inclusive).');
+  }
+  if (checkingAuth) return <div className="auth-card">Checking your secure session…</div>;
+  if (!user) return <div className="portal-page"><div className="auth-card"><span className="eyebrow">THE QUOTE GUY PRESENTS</span><h1>FA-Quotes</h1><p>Fast Accurate Quotes — Quote Faster.</p><h2>Sign in to your contractor workspace</h2><p className="muted">A sign-in link is sent only when you request one. No customer messages are sent.</p>
+    <label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@business.com.au" /></label>
+    <button disabled={busy || !email.includes('@')} className="primary" onClick={()=>void execute(async()=>{
+      const {error:authError}=await client.auth.signInWithOtp({email,options:{emailRedirectTo:window.location.origin}});
+      if(authError) throw authError;
+      setNotice('Check your email for the sign-in link.');
+    })}>Send sign-in link</button>
+    {notice && <p role="status">{notice}</p>}{error && <p role="alert" className="error">{error}</p>}</div></div>;
+  return <div className="portal-page">
+    <header className="portal-header no-print"><div><span className="eyebrow">THE QUOTE GUY PRESENTS</span><h1>FA-Quotes</h1><small>Fast Accurate Quotes — Quote Faster.</small></div>
+      <div className="portal-header-actions"><span>{user.email}</span><button className="secondary" onClick={()=>void client.auth.signOut()}>Sign out</button></div>
+    </header>
+    <div className="portal-toolbar no-print"><label>Business workspace<select aria-label="Business workspace" value={workspaceId} onChange={e=>setWorkspaceId(e.target.value)}><option value="">Select business</option>{workspaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+      <label>New business name<input value={workspaceName} onChange={e=>setWorkspaceName(e.target.value)} placeholder="My paving company" /></label><button className="secondary" disabled={busy} onClick={()=>void execute(createWorkspace)}>Create workspace</button>
+    </div>
+    {error && <p className="error portal-alert no-print" role="alert">{error}</p>}
+    {notice && <p className="notice portal-alert no-print" role="status">{notice}</p>}
+    {workspaceId ? <>
+      <nav className="portal-tabs no-print" aria-label="Contractor workspace">
+        <button className={tab==='quotes'?'active':''} onClick={()=>setTab('quotes')}>Quote builder</button>
+        <button className={tab==='rates'?'active':''} onClick={()=>setTab('rates')}>Rate book ({rates.length})</button>
+        <button className={tab==='history'?'active':''} onClick={()=>setTab('history')}>Approved history ({archive.length})</button>
+      </nav>
+      {tab==='rates' && <section className="panel no-print"><h2>{selectedWorkspace?.name} — rates</h2><p className="muted">Each rate belongs to this business only. Review prices and GST before quoting.</p>
+        <div className="table-wrap"><table><thead><tr><th>Item</th><th>Unit</th><th>Price</th></tr></thead><tbody>{rates.map(r=><tr key={r.id}><td>{r.label}</td><td>{r.unit}</td><td>{aud(r.unit_price_cents)} {r.tax_basis==='inclusive'?'incl':'ex'} GST</td></tr>)}</tbody></table></div>
+        <h3>Add a contractor rate</h3><div className="field-grid"><label>Description<input value={rateLabel} onChange={e=>setRateLabel(e.target.value)} /></label><label>Unit<input value={rateUnit} onChange={e=>setRateUnit(e.target.value)} /></label><label>Unit price incl GST (AUD)<input value={ratePrice} onChange={e=>setRatePrice(e.target.value)} /></label></div>
+        <button className="primary" disabled={busy} onClick={()=>void execute(createRate)}>Save rate</button>
+      </section>}
+      {tab==='history' && <section className="panel no-print"><h2>Approved customer quotes</h2>{archive.length===0?<p>No approved quotes yet.</p>:<div className="history-list">{archive.map((p,i)=><button key={p.quoteId+'-'+p.version+'-'+i} onClick={()=>{setViewing(p);setTab('quotes');}}><strong>{p.quoteNumber} · v{p.version}</strong><span>{p.customerName} — {aud(p.grossCents)}</span></button>)}</div>}</section>}
+      {tab==='quotes' && <div className="portal-grid">
+        <section className="portal-left no-print">
+          <article className="panel"><div className="panel-heading"><div><span className="eyebrow">CONTRACTOR QUOTE</span><h2>{ticket?.quoteNumber ?? 'New quotation'}</h2></div><span className="state">{approved?'Approved':ticket?'Saved draft':'Unsaved draft'} {ticket? 'v'+ticket.version:''}</span></div>
+            <div className="field-grid"><label>Customer name<input value={customerName} disabled={!!ticket} onChange={e=>setCustomerName(e.target.value)} /></label><label>Project title<input value={projectTitle} disabled={!!ticket} onChange={e=>setProjectTitle(e.target.value)} /></label><label>Job location<input value={jobAddress} disabled={!!ticket} onChange={e=>setJobAddress(e.target.value)} /></label></div>
+          </article>
+          <article className="panel"><h2>Pricing and quantities</h2>{lines.map((line,i)=><div className="line-editor" key={line.id}>
+            <div className="line-title"><strong>Line {i+1}</strong><button className="text-button" disabled={!!approved||lines.length===1} onClick={()=>{setLines(old=>old.filter(l=>l.id!==line.id));setDirty(true);}}>Remove</button></div>
+            <label>Description<input value={line.label} disabled={!!approved} onChange={e=>updateLine(line.id,{label:e.target.value})}/></label>
+            <div className="line-fields"><label>Quantity<input type="number" min="0.001" step="0.001" disabled={!!approved} value={line.quantityMilli/1000} onChange={e=>setNumeric(line.id,'quantityMilli',e.target.value)} /></label>
+              <label>Unit price (AUD)<input type="number" min="0" step="0.01" disabled={!!approved} value={(line.unitPriceCents/100).toFixed(2)} onChange={e=>setNumeric(line.id,'unitPriceCents',e.target.value)} /></label>
+              <label>GST basis<select value={line.taxBasis} disabled={!!approved} onChange={e=>updateLine(line.id,{taxBasis:e.target.value as TaxBasis})}><option value="inclusive">Incl GST</option><option value="exclusive">Ex GST</option></select></label></div>
+          </div>)}
+            {!approved && <div className="add-line"><button className="secondary" onClick={()=>{setLines(old=>[...old,newLine()]);setDirty(true);}}>+ Custom line</button>
+              {rates.length>0 && <select aria-label="Add rate from book" defaultValue="" onChange={e=>{const rate=rates.find(r=>r.id===e.target.value);if(rate)addRateLine(rate);e.target.value='';}}><option value="">Add from rate book…</option>{rates.map(r=><option key={r.id} value={r.id}>{r.label} · {aud(r.unit_price_cents)}</option>)}</select>}</div>}
+            <div className="paper-totals"><div><span>Subtotal ex GST</span><strong>{aud(totals?.netCents??0)}</strong></div><div><span>GST (10%)</span><strong>{aud(totals?.gstCents??0)}</strong></div><div className="total"><span>Total incl GST</span><strong>{aud(totals?.grossCents??0)}</strong></div></div>
+          </article>
+          <article className="panel portal-actions"><p className="muted">Saving and approval are performed server-side. An approved version cannot be edited.</p>
+            {!approved && <button className="primary" disabled={busy||!totals} onClick={()=>void execute(saveDraft)}>{ticket?'Update saved draft':'Save new quote draft'}</button>}
+            {ticket&&!approved && <button className="secondary" disabled={busy||dirty} onClick={()=>void execute(approveCurrent)}>Approve saved revision</button>}
+            {approved && <button className="secondary" disabled={busy} onClick={()=>void execute(revise)}>Create a new draft revision</button>}
+            <button className="secondary" disabled={busy} onClick={newQuote}>New separate quote</button>
+            {visibleApproved && <button className="secondary" onClick={()=>window.print()}>Print / Save approved PDF</button>}
+          </article>
+          <p className="muted">No customer emails, SMS, invoices or accounting sync are enabled.</p>
+        </section>
+        {visibleApproved ? <section className="quote-preview exportable print-zone"><ApprovedDocument data={visibleApproved}/></section> :
+          <section className="panel portal-draft-note no-print"><span className="eyebrow">DOCUMENT CONTROL</span><h2>Awaiting contractor approval</h2><p>Only an approved version can be exported. Save the draft, confirm the numbers and approve it first.</p></section>}
+      </div>}
+    </> : <section className="panel"><h2>Create your first workspace</h2><p>Each paving contractor has separate quotes, rates and customers. Enter your business name above and select Create workspace.</p></section>}
+  </div>;
+}
+function ApprovedDocument({data}: {data:ApprovedPayload}) {
+  return <div className="quote-paper portal-paper"><div className="paper-header"><div><strong>{data.contractorName}</strong><small>{data.contractorAbn ? 'ABN '+data.contractorAbn : 'QUOTATION'}</small></div><span>FA-Quotes</span></div>
+    <div className="paper-title"><h2>{data.projectTitle}</h2><span>{data.quoteNumber} · Version {data.version} · Contractor approved</span></div>
+    <div className="paper-meta"><div><small>PREPARED FOR</small><strong>{data.customerName}</strong></div><div><small>JOB LOCATION</small><strong>{data.siteAddress||'—'}</strong></div></div>
+    <table className="paper-table"><thead><tr><th>Description</th><th>Qty</th><th>Incl GST</th></tr></thead><tbody>{data.lines.map(l=><tr key={l.id}><td>{l.label}</td><td>{(l.quantityMilli/1000).toLocaleString('en-AU',{maximumFractionDigits:3})}</td><td>{aud(l.grossCents)}</td></tr>)}</tbody></table>
+    <div className="paper-totals"><div><span>Subtotal ex GST</span><strong>{aud(data.netCents)}</strong></div><div><span>GST (10%)</span><strong>{aud(data.gstCents)}</strong></div><div className="total"><span>Total incl GST</span><strong>{aud(data.grossCents)}</strong></div></div>
+    <p className="paper-footnote">All amounts in AUD. Prices include Australian GST. Approved {new Date(data.approvedAt).toLocaleDateString('en-AU')}. This is a quote, not a tax invoice.</p>
+  </div>;
+}
