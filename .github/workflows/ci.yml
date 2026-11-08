@@ -17,3 +17,41 @@ jobs:
         run: |
           test ! -f .env
           test ! -f .env.local
+  postgres-security:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: fa_quotes_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fa_quotes_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: fa_quotes_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client only if missing
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y postgresql-client
+          fi
+      - name: Apply FA-Quotes migrations to disposable CI database
+        run: |
+          psql -v ON_ERROR_STOP=1 -f tests/sql/bootstrap.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/202611090001_foundation.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/202611090002_quote_rpc.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/202611090003_replace_draft_lines.sql
+      - name: Verify tenant isolation, GST and approval invariants
+        run: psql -v ON_ERROR_STOP=1 -f tests/sql/day1_security.sql
