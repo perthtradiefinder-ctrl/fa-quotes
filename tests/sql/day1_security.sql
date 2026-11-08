@@ -12,6 +12,13 @@ insert into public.rate_book_items(workspace_id,label,kind,unit,unit_price_cents
   values ('11111111-1111-4111-8111-111111111111','Flagstone supply','supply','m2',450000,'inclusive',200000);
 select test.ok((select count(*)=1 from public.rate_book_items where workspace_id='11111111-1111-4111-8111-111111111111'),
   'contractor A can create private rates');
+update public.workspaces set contact_email='owner@a.example',contact_phone='0400000000'
+  where id='11111111-1111-4111-8111-111111111111';
+select test.ok((select contact_email='owner@a.example' from public.workspaces
+  where id='11111111-1111-4111-8111-111111111111'), 'workspace owner can save business contact details');
+select test.must_reject(
+  'update public.workspaces set created_by=''bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'' where id=''11111111-1111-4111-8111-111111111111''',
+  'original workspace creator identity is immutable');
 
 select (result->>'quoteId')::uuid as qa, (result->>'revisionId')::uuid as ra
 from (
@@ -39,6 +46,10 @@ insert into public.customers(id,workspace_id,name) values
 select test.ok((select count(*)=1 from public.workspaces), 'tenant B cannot read tenant A workspace');
 select test.ok((select count(*)=1 from public.customers), 'tenant B cannot read tenant A customer');
 select test.ok((select count(*)=0 from public.rate_book_items), 'tenant B cannot read tenant A rate book');
+update public.workspaces set name='Intruder Business'
+  where id='11111111-1111-4111-8111-111111111111';
+select test.ok((select count(*)=1 from public.workspaces where name='B Paving'),
+  'cross-tenant workspace update cannot modify contractor A');
 select test.ok((select count(*)=0 from public.quote_revisions), 'tenant B cannot read tenant A drafts');
 select test.ok(not private.is_member('11111111-1111-4111-8111-111111111111'), 'tenant B not a member of tenant A');
 
@@ -46,7 +57,7 @@ select test.must_reject(
   'insert into public.customers(workspace_id,name) values (''11111111-1111-4111-8111-111111111111'',''Intruder'')',
   'tenant B cannot insert a customer into tenant A');
 select test.must_reject(
-  format('select public.approve_quote_revision(%L::uuid,1)',:'ra'),
+  format('select public.approve_quote_revision(%L::uuid,1,0)',:'ra'),
   'tenant B cannot approve tenant A quote');
 select test.must_reject(
   format('insert into public.quotes(workspace_id,customer_id,quote_number,project_title) values (%L::uuid,%L::uuid,%L,%L)',
@@ -54,18 +65,40 @@ select test.must_reject(
     '33333333-3333-4333-8333-333333333333','CROSS-TENANT','Injection'),
   'composite FK denies cross-workspace customer reference');
 select test.must_reject(
-  format('select public.replace_draft_lines(%L::uuid,1,%L::jsonb)',
+  format('select public.replace_draft_lines(%L::uuid,1,%L::jsonb,0)',
     :'ra','[{"label":"Tampered","kind":"other","quantityMilli":1000,"unitPriceCents":1,"taxBasis":"inclusive"}]'),
   'tenant B cannot modify tenant A draft by RPC');
 
 set request.jwt.claim.sub = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+select test.ok((public.create_quote_draft(
+  p_workspace_id => '11111111-1111-4111-8111-111111111111',
+  p_customer_name => 'Alice Customer',
+  p_project_title => 'Repeat customer job',
+  p_job_address => 'Carramar WA',
+  p_lines => '[{"label":"Repaving","kind":"installation","quantityMilli":1000,"unitPriceCents":11000,"taxBasis":"inclusive"}]'::jsonb,
+  p_existing_customer_id => '33333333-3333-4333-8333-333333333333'
+)->>'customerId')::uuid='33333333-3333-4333-8333-333333333333',
+  'new quote can reuse an existing customer within the workspace');
+select test.must_reject(
+  format('select public.create_quote_draft(%L::uuid,%L,%L,%L,%L::jsonb,null,null,null,%L::uuid)',
+    '11111111-1111-4111-8111-111111111111','Wrong','Bad customer','Perth',
+    '[{"label":"Job","kind":"supply","quantityMilli":1000,"unitPriceCents":100,"taxBasis":"inclusive"}]',
+    '44444444-4444-4444-8444-444444444444'),
+  'existing customer from another workspace cannot be attached');
 select test.ok((public.replace_draft_lines(
   :'ra'::uuid,1,
   '[{"label":"Supply and installation","kind":"installation","quantityMilli":1000,"unitPriceCents":450000,"taxBasis":"inclusive"},
-    {"label":"Additional preparation","kind":"preparation","quantityMilli":1000,"unitPriceCents":45000,"taxBasis":"inclusive"}]'::jsonb
-)->>'lineCount')::integer=2, 'contractor can save revised draft lines atomically');
+    {"label":"Additional preparation","kind":"preparation","quantityMilli":1000,"unitPriceCents":45000,"taxBasis":"inclusive"}]'::jsonb,0
+)->>'editCounter')::integer=1, 'contractor can save revised draft lines with version increment');
+select test.must_reject(
+  format('select public.replace_draft_lines(%L::uuid,1,%L::jsonb,0)',:'ra',
+    '[{"label":"Stale","kind":"other","quantityMilli":1000,"unitPriceCents":1,"taxBasis":"inclusive"}]'),
+  'stale draft save rejected by optimistic concurrency');
+select test.must_reject(
+  format('select public.approve_quote_revision(%L::uuid,1,0)',:'ra'),
+  'stale draft cannot be approved without current edit counter');
 
-select public.approve_quote_revision(:'ra'::uuid,1) as approved_json \gset
+select public.approve_quote_revision(:'ra'::uuid,1,1) as approved_json \gset
 -- Approved response and database freeze are authoritative. No cost/margin fields in payload.
 select test.ok((approved_payload->>'grossCents')::numeric=495000
   and (approved_payload->>'netCents')::numeric=450000
@@ -81,7 +114,7 @@ select test.ok(not (approved_payload::text ~* 'internal_cost|margin|profit'),
 from public.quote_revisions where id=:'ra'::uuid;
 
 select test.must_reject(
-  format('select public.approve_quote_revision(%L::uuid,1)',:'ra'),
+  format('select public.approve_quote_revision(%L::uuid,1,1)',:'ra'),
   'reapproval of an approved revision denied');
 update public.quote_revisions set notes='tamper' where id=:'ra'::uuid;
 select test.ok((select notes is null from public.quote_revisions where id=:'ra'::uuid),
