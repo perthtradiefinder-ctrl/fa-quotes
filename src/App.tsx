@@ -3,6 +3,8 @@ import {approveRevision, aud, calculateQuote, customerQuote, nextDraftRevision, 
 import {parseAudCents, parseQuantityMilli} from './domain/parse';
 import {rateBook, sampleSuppliers} from './seed';
 type Screen = 'overview' | 'quotes' | 'catalogue';
+type QuoteHeader = {businessName: string; customerName: string; siteAddress: string; projectName: string};
+type ApprovedSnapshot = {revision: QuoteRevision; header: QuoteHeader};
 const newLine = (rateId: string): PricingLine => {
   const item = rateBook.find(x => x.id === rateId) ?? rateBook[0];
   return {id: crypto.randomUUID(), label: item.label, kind: item.kind,
@@ -19,12 +21,13 @@ export default function App() {
   const [siteAddress, setSiteAddress] = useState('Perth WA');
   const [projectName, setProjectName] = useState('Residential paving installation');
   const [revision, setRevision] = useState<QuoteRevision>(initialRevision);
-  const [approved, setApproved] = useState<QuoteRevision[]>([]);
+  const [approved, setApproved] = useState<ApprovedSnapshot[]>([]);
   const [issue, setIssue] = useState('');
   const [showApproved, setShowApproved] = useState(false);
   const [selectedRateId, setSelectedRateId] = useState(rateBook[0].id);
   const selectedApproved = approved.at(-1);
-  const displayRevision = showApproved && selectedApproved ? selectedApproved : revision;
+  const displayRevision = showApproved && selectedApproved ? selectedApproved.revision : revision;
+  const displayHeader: QuoteHeader = showApproved && selectedApproved ? selectedApproved.header : {businessName, customerName, siteAddress, projectName};
   const totals = useMemo(() => {
     try { return calculateQuote(revision.lines); }
     catch { return null; }
@@ -49,7 +52,7 @@ export default function App() {
   const approve = () => {
     try {
       const next = approveRevision(revision, 'demo-contractor', new Date().toISOString());
-      setRevision(next); setApproved(history => [...history, next]); setShowApproved(true);
+      setRevision(next); setApproved(history => [...history, {revision: next, header: {businessName, customerName, siteAddress, projectName}}]); setShowApproved(true);
       setIssue('');
     } catch (error) { setIssue(error instanceof Error ? error.message : 'Could not approve'); }
   };
@@ -110,12 +113,12 @@ export default function App() {
               {printable && <button className="secondary" onClick={() => window.print()}>Print / Save approved PDF</button>}
             </div>
           </section>
-          <section className="quote-preview">
+          <section className={printable ? "quote-preview exportable" : "quote-preview"}>
             <div className="preview-heading no-print"><div><span className="eyebrow">CUSTOMER DOCUMENT</span><h2>Quote preview</h2></div><span className="state">{displayRevision.status === 'approved' ? 'Approved version' : 'Draft · not exportable'}</span></div>
             <div className="quote-paper">
-              <div className="paper-header"><div><strong>{businessName.trim() || 'Contractor business'}</strong><small>QUOTATION</small></div><span>FA-Quotes</span></div>
-              <div className="paper-title"><h2>{projectName}</h2><span>Quote FQ-0001 / Revision {displayRevision.version}</span></div>
-              <div className="paper-meta"><div><small>PREPARED FOR</small><strong>{customerName}</strong></div><div><small>JOB LOCATION</small><strong>{siteAddress}</strong></div></div>
+              <div className="paper-header"><div><strong>{displayHeader.businessName.trim() || 'Contractor business'}</strong><small>QUOTATION</small></div><span>FA-Quotes</span></div>
+              <div className="paper-title"><h2>{displayHeader.projectName}</h2><span>Quote FQ-0001 / Revision {displayRevision.version}</span></div>
+              <div className="paper-meta"><div><small>PREPARED FOR</small><strong>{displayHeader.customerName}</strong></div><div><small>JOB LOCATION</small><strong>{displayHeader.siteAddress}</strong></div></div>
               <table className="paper-table"><thead><tr><th>Description</th><th>Qty</th><th>Incl GST</th></tr></thead><tbody>{(printable?.lines ?? calculateSafe(displayRevision.lines)).map(line =>
                 <tr key={line.id}><td>{line.label}</td><td>{(line.quantityMilli / 1000).toLocaleString('en-AU', {maximumFractionDigits:3})}</td><td>{aud(line.grossCents)}</td></tr>)}</tbody></table>
               <div className="paper-totals"><div><span>Subtotal ex GST</span><strong>{aud(printable?.netCents ?? calculateSafeTotals(displayRevision.lines).netCents)}</strong></div><div><span>GST (10%)</span><strong>{aud(printable?.gstCents ?? calculateSafeTotals(displayRevision.lines).gstCents)}</strong></div><div className="total"><span>Quote total incl GST</span><strong>{aud(printable?.grossCents ?? calculateSafeTotals(displayRevision.lines).grossCents)}</strong></div></div>
