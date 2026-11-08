@@ -3,8 +3,8 @@
 ## Implemented in source
 - React/TypeScript mobile-first contractor portal and separate unconnected demo mode.
 - Deterministic AUD cents/GST domain, validation tests and approved-only customer output.
-- Authenticated staging portal code: Supabase email OTP, workspace creation/selection, contractor rate book, atomic quote draft creation/changes, approval, revised drafts, approved history and print/save-PDF.
-- Staging-only SQL migrations 001–003: RLS, membership helpers, tenant-aware composite foreign keys, immutable approved revisions, atomic server-recalculated approval and version-aware edit RPCs.
+- Authenticated staging portal code: Supabase email-link sign-in, business profile, customer register, supplier directory, editable rate book, saved drafts, atomic quote detail/price edits, approval, revision cloning, approved history and print/save-PDF.
+- Staging-only SQL migrations 001–004: RLS, membership permissions, tenant-safe foreign keys, immutable approved revisions, customer reuse and edit-counter-based server-side approval/draft updates.
 - GitHub Actions npm install, TypeScript build and domain tests. Check the actual PR workflow status for the latest commit.
 
 ## Not yet verified externally

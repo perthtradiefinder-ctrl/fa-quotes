@@ -12,6 +12,14 @@ insert into public.rate_book_items(workspace_id,label,kind,unit,unit_price_cents
   values ('11111111-1111-4111-8111-111111111111','Flagstone supply','supply','m2',450000,'inclusive',200000);
 select test.ok((select count(*)=1 from public.rate_book_items where workspace_id='11111111-1111-4111-8111-111111111111'),
   'contractor A can create private rates');
+insert into public.suppliers(workspace_id,name,website)
+  values ('11111111-1111-4111-8111-111111111111','Supplier A','https://supplier-a.example');
+select test.ok((select count(*)=1 from public.suppliers
+  where workspace_id='11111111-1111-4111-8111-111111111111'), 'contractor A can save suppliers');
+update public.rate_book_items set unit_price_cents=451000
+  where workspace_id='11111111-1111-4111-8111-111111111111';
+select test.ok((select unit_price_cents=451000 from public.rate_book_items
+  where workspace_id='11111111-1111-4111-8111-111111111111'), 'contractor A can edit a saved price');
 update public.workspaces set contact_email='owner@a.example',contact_phone='0400000000'
   where id='11111111-1111-4111-8111-111111111111';
 select test.ok((select contact_email='owner@a.example' from public.workspaces
@@ -46,6 +54,7 @@ insert into public.customers(id,workspace_id,name) values
 select test.ok((select count(*)=1 from public.workspaces), 'tenant B cannot read tenant A workspace');
 select test.ok((select count(*)=1 from public.customers), 'tenant B cannot read tenant A customer');
 select test.ok((select count(*)=0 from public.rate_book_items), 'tenant B cannot read tenant A rate book');
+select test.ok((select count(*)=0 from public.suppliers), 'tenant B cannot read tenant A suppliers');
 update public.workspaces set name='Intruder Business'
   where id='11111111-1111-4111-8111-111111111111';
 select test.ok((select count(*)=1 from public.workspaces where name='B Paving'),

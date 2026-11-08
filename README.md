@@ -7,8 +7,8 @@
 - React/TypeScript/Vite responsive contractor UI for phone and desktop.
 - Exact AUD pricing: integer cents and quantities in thousandths, GST-inclusive and exclusive.
 - Immutable revisions and approved-only browser Print/Save-as-PDF. The approved customer export excludes internal costs.
-- Contractor-specific rate books and multi-business Supabase workspace model.
-- **With staging Supabase credentials:** email link sign-in, create workspaces, add rates, save/replace draft lines, contractor approval via server-priced RPC, create new draft revision, and view approved history.
+- Contractor-specific materials/labour/preparation rate books, reusable customers, supplier directory and multi-business Supabase workspace model.
+- **With staging Supabase credentials:** email-link sign-in, contractor profile, customer records, supplier directory, editable rate books, customer reuse, save/reopen drafts, atomic job/price changes, stale-edit protection, server-side approval, new revisions and approved history.
 - **Without credentials:** in-memory illustrated preview with *unverified sample prices*, no authentication or persistence.
 - Follow-up schedules and accounting integration metadata **only**. No outbound customer messages, accounting OAuth, Xero/MYOB/QuickBooks sync, payments or subscriptions are active.
 
