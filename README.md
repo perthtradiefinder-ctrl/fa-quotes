@@ -15,7 +15,7 @@
 ## Local development
 Requires Node 22.16 or later.
 ```sh
-npm install
+npm ci
 npm run check
 npm run dev
 ```

@@ -11,12 +11,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - run: npm install --no-audit --no-fund
-      - name: Generate reproducible dependency lock for review
-        run: |
-          echo FA_LOCKFILE_BEGIN
-          base64 -w 120 package-lock.json
-          echo FA_LOCKFILE_END
+      - run: npm ci --no-audit --no-fund
       - run: npm run check
       - name: No secrets in repository
         run: |
