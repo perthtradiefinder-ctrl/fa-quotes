@@ -5,6 +5,7 @@ import {aud, calculateQuote, type CalculatedLine, type PricingLine, type LineKin
 import {parseAudCents, parseQuantityMilli} from './domain/parse';
 type Workspace = {id:string; name:string; abn:string|null;contact_email:string|null;contact_phone:string|null;contact_address:string|null};
 type Customer = {id:string;name:string;email:string|null;phone:string|null;address:string|null};
+type Supplier = {id:string;name:string;website:string|null};
 type DraftSummary = {revisionId:string;quoteId:string;version:number;editCounter:number;quoteNumber:string;customerId:string;customerName:string;projectTitle:string;jobAddress:string};
 type Rate = {id:string;label:string;unit:string;kind:LineKind;unit_price_cents:number;tax_basis:TaxBasis};
 type DraftTicket = {quoteId:string;quoteNumber:string;revisionId:string;version:number;editCounter:number;customerId?:string};
@@ -29,6 +30,10 @@ export default function ConnectedApp() {
   const [workspaceName,setWorkspaceName] = useState('');
   const [rates,setRates] = useState<Rate[]>([]);
   const [customers,setCustomers] = useState<Customer[]>([]);
+  const [suppliers,setSuppliers] = useState<Supplier[]>([]);
+  const [editingSupplierId,setEditingSupplierId] = useState('');
+  const [supplierName,setSupplierName] = useState('');
+  const [supplierWebsite,setSupplierWebsite] = useState('');
   const [drafts,setDrafts] = useState<DraftSummary[]>([]);
   const [businessName,setBusinessName] = useState('');
   const [businessAbn,setBusinessAbn] = useState('');
@@ -59,7 +64,7 @@ export default function ConnectedApp() {
   const [approved,setApproved] = useState<ApprovedPayload|null>(null);
   const [archive,setArchive] = useState<ApprovedPayload[]>([]);
   const [viewing,setViewing] = useState<ApprovedPayload|null>(null);
-  const [tab,setTab] = useState<'quotes'|'rates'|'customers'|'business'|'history'>('quotes');
+  const [tab,setTab] = useState<'quotes'|'rates'|'customers'|'suppliers'|'business'|'history'>('quotes');
   const [busy,setBusy] = useState(false);
   const [notice,setNotice] = useState('');
   const [error,setError] = useState('');
@@ -80,7 +85,7 @@ export default function ConnectedApp() {
     void refreshWorkspaces();
   },[user?.id]);
   useEffect(() => {
-    if (!workspaceId) {setRates([]);setCustomers([]);setDrafts([]);setArchive([]);return;}
+    if (!workspaceId) {setRates([]);setCustomers([]);setSuppliers([]);setDrafts([]);setArchive([]);return;}
     void refreshRatesAndArchive(workspaceId);
     setTicket(null);setApproved(null);setViewing(null);setLines([newLine()]);setDirty(false);
   },[workspaceId]);
@@ -99,13 +104,14 @@ export default function ConnectedApp() {
     setWorkspaces(items);setWorkspaceId(current => items.some(x => x.id === current) ? current : (items[0]?.id ?? ''));
   }
   async function refreshRatesAndArchive(id:string) {
-    const [priceResponse,revisionsResponse,customerResponse,draftResponse] = await Promise.all([
+    const [priceResponse,revisionsResponse,customerResponse,draftResponse,supplierResponse] = await Promise.all([
       client.from('rate_book_items').select('id,label,unit,kind,unit_price_cents,tax_basis').eq('workspace_id',id).order('label'),
       client.from('quote_revisions').select('approved_payload').eq('workspace_id',id).eq('status','approved').order('approved_at',{ascending:false}).limit(30),
       client.from('customers').select('id,name,email,phone,address').eq('workspace_id',id).order('name').limit(250),
-      client.from('quote_revisions').select('id,quote_id,version,edit_counter').eq('workspace_id',id).eq('status','draft').order('created_at',{ascending:false}).limit(100)
+      client.from('quote_revisions').select('id,quote_id,version,edit_counter').eq('workspace_id',id).eq('status','draft').order('created_at',{ascending:false}).limit(100),
+      client.from('suppliers').select('id,name,website').eq('workspace_id',id).order('name').limit(250)
     ]);
-    const dbError=priceResponse.error??revisionsResponse.error??customerResponse.error??draftResponse.error;
+    const dbError=priceResponse.error??revisionsResponse.error??customerResponse.error??draftResponse.error??supplierResponse.error;
     if (dbError) {setError(dbError.message);return;}
     const loadedCustomers=(customerResponse.data??[]) as Customer[];
     const rows=draftResponse.data??[];
@@ -118,6 +124,7 @@ export default function ConnectedApp() {
     const customerMap=new Map(loadedCustomers.map(c=>[c.id,c]));
     setRates((priceResponse.data??[]) as Rate[]);
     setCustomers(loadedCustomers);
+    setSuppliers((supplierResponse.data??[]) as Supplier[]);
     setArchive((revisionsResponse.data??[]).flatMap(row=>row.approved_payload?[row.approved_payload as ApprovedPayload]:[]));
     setDrafts(rows.flatMap(row=>{
       const q=quoteMap.get(row.quote_id);
@@ -288,6 +295,25 @@ export default function ConnectedApp() {
     setNewCustomerPhone('');setNewCustomerAddress('');
     await refreshRatesAndArchive(workspaceId);setNotice('Customer record saved to this workspace.');
   }
+  function beginSupplierEdit(supplier:Supplier) {
+    setEditingSupplierId(supplier.id);
+    setSupplierName(supplier.name);setSupplierWebsite(supplier.website??'');
+  }
+  async function saveSupplier() {
+    if (!workspaceId || !supplierName.trim()) throw new Error('Enter a supplier name');
+    const details={name:supplierName.trim(),website:supplierWebsite.trim()||null};
+    if (editingSupplierId) {
+      const {data,error:dbError}=await client.from('suppliers').update(details)
+        .eq('id',editingSupplierId).eq('workspace_id',workspaceId).select('id');
+      if (dbError) throw dbError;
+      if (!data?.length) throw new Error('Supplier update not permitted');
+    } else {
+      const {error:dbError}=await client.from('suppliers').insert({...details,workspace_id:workspaceId});
+      if (dbError) throw dbError;
+    }
+    setEditingSupplierId('');setSupplierName('');setSupplierWebsite('');
+    await refreshRatesAndArchive(workspaceId);setNotice('Supplier record saved.');
+  }
   async function createRate() {
     if (!rateLabel.trim() || !workspaceId) throw new Error('Enter a rate description');
     const price = parseAudCents(ratePrice);
@@ -328,6 +354,7 @@ export default function ConnectedApp() {
         <button className={tab==='quotes'?'active':''} onClick={()=>setTab('quotes')}>Quote builder</button>
         <button className={tab==='rates'?'active':''} onClick={()=>setTab('rates')}>Rate book ({rates.length})</button>
         <button className={tab==='customers'?'active':''} onClick={()=>setTab('customers')}>Customers ({customers.length})</button>
+        <button className={tab==='suppliers'?'active':''} onClick={()=>setTab('suppliers')}>Suppliers ({suppliers.length})</button>
         <button className={tab==='business'?'active':''} onClick={()=>setTab('business')}>Business profile</button>
         <button className={tab==='history'?'active':''} onClick={()=>setTab('history')}>Approved history ({archive.length})</button>
       </nav>
@@ -353,6 +380,18 @@ export default function ConnectedApp() {
           <label>Business address<input value={businessAddress} onChange={e=>setBusinessAddress(e.target.value)}/></label>
         </div>
         <button className="primary" disabled={busy} onClick={()=>void execute(saveBusinessProfile)}>Save business profile</button>
+      </section>}
+      {tab==='suppliers' && <section className="panel no-print"><span className="eyebrow">SUPPLIER DIRECTORY</span><h2>Suppliers</h2>
+        <p className="muted">These records belong only to your business. Supplier names and websites are not permission to reuse supplier images or prices.</p>
+        {suppliers.length===0?<p>No supplier records added yet.</p>:<div className="table-wrap"><table><thead><tr><th>Supplier</th><th>Website</th><th></th></tr></thead><tbody>
+          {suppliers.map(s=><tr key={s.id}><td>{s.name}</td><td>{s.website||'—'}</td><td><button className="secondary" onClick={()=>beginSupplierEdit(s)}>Edit</button></td></tr>)}
+        </tbody></table></div>}
+        <h3>{editingSupplierId?'Edit supplier':'Add supplier'}</h3><div className="field-grid">
+          <label>Supplier name<input value={supplierName} onChange={e=>setSupplierName(e.target.value)}/></label>
+          <label>Website (optional)<input value={supplierWebsite} onChange={e=>setSupplierWebsite(e.target.value)} placeholder="https://..."/></label>
+        </div>
+        <button className="primary" disabled={busy} onClick={()=>void execute(saveSupplier)}>{editingSupplierId?'Save supplier changes':'Save supplier'}</button>
+        {editingSupplierId && <button className="secondary" onClick={()=>{setEditingSupplierId('');setSupplierName('');setSupplierWebsite('');}}>Cancel edit</button>}
       </section>}
       {tab==='customers' && <section className="panel no-print"><span className="eyebrow">CONTRACTOR CUSTOMER RECORDS</span><h2>Customers</h2>
         {customers.length===0?<p>No customers saved yet.</p>:<div className="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Actions</th></tr></thead><tbody>
