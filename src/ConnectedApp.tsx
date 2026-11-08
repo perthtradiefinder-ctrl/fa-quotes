@@ -3,9 +3,11 @@ import type {User} from '@supabase/supabase-js';
 import {supabase} from './data/client';
 import {aud, calculateQuote, type CalculatedLine, type PricingLine, type LineKind, type TaxBasis} from './domain/quote';
 import {parseAudCents, parseQuantityMilli} from './domain/parse';
-type Workspace = {id:string; name:string; abn:string|null};
+type Workspace = {id:string; name:string; abn:string|null;contact_email:string|null;contact_phone:string|null;contact_address:string|null};
+type Customer = {id:string;name:string;email:string|null;phone:string|null;address:string|null};
+type DraftSummary = {revisionId:string;quoteId:string;version:number;editCounter:number;quoteNumber:string;customerId:string;customerName:string;projectTitle:string;jobAddress:string};
 type Rate = {id:string;label:string;unit:string;kind:LineKind;unit_price_cents:number;tax_basis:TaxBasis};
-type DraftTicket = {quoteId:string;quoteNumber:string;revisionId:string;version:number};
+type DraftTicket = {quoteId:string;quoteNumber:string;revisionId:string;version:number;editCounter:number;customerId?:string};
 type ApprovedPayload = {quoteId:string;quoteNumber:string;version:number;currency:'AUD';
   contractorName:string;contractorAbn:string|null;customerName:string;projectTitle:string;
   siteAddress:string|null;approvedAt:string;lines:CalculatedLine[];
@@ -26,10 +28,27 @@ export default function ConnectedApp() {
   const [workspaceId,setWorkspaceId] = useState('');
   const [workspaceName,setWorkspaceName] = useState('');
   const [rates,setRates] = useState<Rate[]>([]);
+  const [customers,setCustomers] = useState<Customer[]>([]);
+  const [drafts,setDrafts] = useState<DraftSummary[]>([]);
+  const [businessName,setBusinessName] = useState('');
+  const [businessAbn,setBusinessAbn] = useState('');
+  const [businessEmail,setBusinessEmail] = useState('');
+  const [businessPhone,setBusinessPhone] = useState('');
+  const [businessAddress,setBusinessAddress] = useState('');
+  const [rateKind,setRateKind] = useState<LineKind>('supply');
+  const [rateTaxBasis,setRateTaxBasis] = useState<TaxBasis>('inclusive');
   const [rateLabel,setRateLabel] = useState('');
   const [ratePrice,setRatePrice] = useState('0.00');
   const [rateUnit,setRateUnit] = useState('m²');
   const [customerName,setCustomerName] = useState('');
+  const [customerEmail,setCustomerEmail] = useState('');
+  const [customerPhone,setCustomerPhone] = useState('');
+  const [customerAddress,setCustomerAddress] = useState('');
+  const [existingCustomerId,setExistingCustomerId] = useState('');
+  const [newCustomerName,setNewCustomerName] = useState('');
+  const [newCustomerEmail,setNewCustomerEmail] = useState('');
+  const [newCustomerPhone,setNewCustomerPhone] = useState('');
+  const [newCustomerAddress,setNewCustomerAddress] = useState('');
   const [projectTitle,setProjectTitle] = useState('Residential paving');
   const [jobAddress,setJobAddress] = useState('');
   const [lines,setLines] = useState<PricingLine[]>([newLine()]);
@@ -38,7 +57,7 @@ export default function ConnectedApp() {
   const [approved,setApproved] = useState<ApprovedPayload|null>(null);
   const [archive,setArchive] = useState<ApprovedPayload[]>([]);
   const [viewing,setViewing] = useState<ApprovedPayload|null>(null);
-  const [tab,setTab] = useState<'quotes'|'rates'|'history'>('quotes');
+  const [tab,setTab] = useState<'quotes'|'rates'|'customers'|'business'|'history'>('quotes');
   const [busy,setBusy] = useState(false);
   const [notice,setNotice] = useState('');
   const [error,setError] = useState('');
@@ -59,27 +78,53 @@ export default function ConnectedApp() {
     void refreshWorkspaces();
   },[user?.id]);
   useEffect(() => {
-    if (!workspaceId) {setRates([]);setArchive([]);return;}
+    if (!workspaceId) {setRates([]);setCustomers([]);setDrafts([]);setArchive([]);return;}
     void refreshRatesAndArchive(workspaceId);
     setTicket(null);setApproved(null);setViewing(null);setLines([newLine()]);setDirty(false);
   },[workspaceId]);
+  useEffect(() => {
+    const w=workspaces.find(w=>w.id===workspaceId);
+    setBusinessName(w?.name??'');
+    setBusinessAbn(w?.abn??'');
+    setBusinessEmail(w?.contact_email??'');
+    setBusinessPhone(w?.contact_phone??'');
+    setBusinessAddress(w?.contact_address??'');
+  },[workspaces,workspaceId]);
   async function refreshWorkspaces() {
-    const {data,error:dbError} = await client.from('workspaces').select('id,name,abn').order('created_at');
+    const {data,error:dbError} = await client.from('workspaces').select('id,name,abn,contact_email,contact_phone,contact_address').order('created_at');
     if (dbError) {setError(dbError.message);return;}
     const items = (data ?? []) as Workspace[];
     setWorkspaces(items);setWorkspaceId(current => items.some(x => x.id === current) ? current : (items[0]?.id ?? ''));
   }
   async function refreshRatesAndArchive(id:string) {
-    const [priceResponse,revisionsResponse] = await Promise.all([
+    const [priceResponse,revisionsResponse,customerResponse,draftResponse] = await Promise.all([
       client.from('rate_book_items').select('id,label,unit,kind,unit_price_cents,tax_basis').eq('workspace_id',id).order('label'),
-      client.from('quote_revisions').select('approved_payload').eq('workspace_id',id).eq('status','approved').order('approved_at',{ascending:false}).limit(30)
+      client.from('quote_revisions').select('approved_payload').eq('workspace_id',id).eq('status','approved').order('approved_at',{ascending:false}).limit(30),
+      client.from('customers').select('id,name,email,phone,address').eq('workspace_id',id).order('name').limit(250),
+      client.from('quote_revisions').select('id,quote_id,version,edit_counter').eq('workspace_id',id).eq('status','draft').order('created_at',{ascending:false}).limit(100)
     ]);
-    if (priceResponse.error || revisionsResponse.error) {
-      setError(priceResponse.error?.message ?? revisionsResponse.error?.message ?? 'Could not load workspace');
-      return;
-    }
-    setRates((priceResponse.data ?? []) as Rate[]);
-    setArchive((revisionsResponse.data ?? []).flatMap(r => r.approved_payload ? [r.approved_payload as ApprovedPayload] : []));
+    const dbError=priceResponse.error??revisionsResponse.error??customerResponse.error??draftResponse.error;
+    if (dbError) {setError(dbError.message);return;}
+    const loadedCustomers=(customerResponse.data??[]) as Customer[];
+    const rows=draftResponse.data??[];
+    const quoteIds=[...new Set(rows.map(row=>row.quote_id))];
+    const quoteResponse=quoteIds.length
+      ? await client.from('quotes').select('id,customer_id,quote_number,project_title,job_address').eq('workspace_id',id).in('id',quoteIds)
+      : {data:[],error:null};
+    if (quoteResponse.error) {setError(quoteResponse.error.message);return;}
+    const quoteMap=new Map((quoteResponse.data??[]).map(q=>[q.id,q]));
+    const customerMap=new Map(loadedCustomers.map(c=>[c.id,c]));
+    setRates((priceResponse.data??[]) as Rate[]);
+    setCustomers(loadedCustomers);
+    setArchive((revisionsResponse.data??[]).flatMap(row=>row.approved_payload?[row.approved_payload as ApprovedPayload]:[]));
+    setDrafts(rows.flatMap(row=>{
+      const q=quoteMap.get(row.quote_id);
+      if(!q)return [];
+      return [{revisionId:row.id,quoteId:row.quote_id,version:row.version,
+        editCounter:row.edit_counter,quoteNumber:q.quote_number,customerId:q.customer_id,
+        customerName:customerMap.get(q.customer_id)?.name??'Customer',
+        projectTitle:q.project_title,jobAddress:q.job_address??''}];
+    }));
   }
   async function execute(action:()=>Promise<void>) {
     setBusy(true);setError('');setNotice('');
@@ -104,7 +149,34 @@ export default function ConnectedApp() {
   }
   function newQuote() {
     setTicket(null);setApproved(null);setViewing(null);setLines([newLine()]);setDirty(false);
-    setCustomerName('');setProjectTitle('Residential paving');setJobAddress('');setTab('quotes');
+    setCustomerName('');setCustomerEmail('');setCustomerPhone('');setCustomerAddress('');setExistingCustomerId('');
+    setProjectTitle('Residential paving');setJobAddress('');setTab('quotes');
+  }
+  function selectCustomer(id:string) {
+    setExistingCustomerId(id);
+    const customer=customers.find(c=>c.id===id);
+    setCustomerName(customer?.name??'');
+    setCustomerEmail(customer?.email??'');
+    setCustomerPhone(customer?.phone??'');
+    setCustomerAddress(customer?.address??'');
+  }
+  async function resumeDraft(draft:DraftSummary) {
+    const {data,error:dbError}=await client.from('quote_lines')
+      .select('id,label,kind,quantity_milli,unit_price_cents,tax_basis')
+      .eq('workspace_id',workspaceId).eq('revision_id',draft.revisionId).order('sort_order');
+    if (dbError) throw dbError;
+    if (!data?.length) throw new Error('Saved draft is missing its quote lines');
+    const customer=customers.find(c=>c.id===draft.customerId);
+    setTicket({quoteId:draft.quoteId,quoteNumber:draft.quoteNumber,revisionId:draft.revisionId,
+      version:draft.version,editCounter:draft.editCounter,customerId:draft.customerId});
+    setCustomerName(draft.customerName);setCustomerEmail(customer?.email??'');
+    setCustomerPhone(customer?.phone??'');setCustomerAddress(customer?.address??'');
+    setExistingCustomerId(draft.customerId);
+    setProjectTitle(draft.projectTitle);setJobAddress(draft.jobAddress);
+    setLines(data.map(l=>({id:l.id,label:l.label,kind:l.kind as LineKind,
+      quantityMilli:Number(l.quantity_milli),unitPriceCents:Number(l.unit_price_cents),taxBasis:l.tax_basis as TaxBasis})));
+    setDirty(false);setApproved(null);setViewing(null);setTab('quotes');
+    setNotice('Saved draft reopened. Approval still requires the latest saved version.');
   }
   async function saveDraft() {
     if (!workspaceId) throw new Error('Select a business workspace');
@@ -112,16 +184,25 @@ export default function ConnectedApp() {
     if (!ticket) {
       const {data,error:dbError} = await client.rpc('create_quote_draft',{
         p_workspace_id:workspaceId,p_customer_name:customerName,p_project_title:projectTitle,
-        p_job_address:jobAddress,p_lines:payload
+        p_job_address:jobAddress,p_lines:payload,
+        p_customer_email:customerEmail||null,p_customer_phone:customerPhone||null,
+        p_customer_address:customerAddress||null,p_existing_customer_id:existingCustomerId||null
       });
       if (dbError) throw dbError;
       setTicket(data as DraftTicket);setDirty(false);setNotice('Draft saved in your workspace.');
+      await refreshRatesAndArchive(workspaceId);
     } else {
-      const {error:dbError} = await client.rpc('replace_draft_lines',{
-        p_revision_id:ticket.revisionId,p_expected_version:ticket.version,p_lines:payload
+      const {data,error:dbError} = await client.rpc('replace_draft_lines',{
+        p_revision_id:ticket.revisionId,p_expected_version:ticket.version,
+      p_expected_edit_counter:ticket.editCounter,p_lines:payload,
+        p_expected_edit_counter:ticket.editCounter
       });
       if (dbError) throw dbError;
+      const nextCounter=Number(data?.editCounter);
+      if (!Number.isSafeInteger(nextCounter)) throw new Error('Server did not return a new edit counter');
+      setTicket({...ticket,editCounter:nextCounter});
       setDirty(false);setNotice('Saved draft lines updated.');
+      await refreshRatesAndArchive(workspaceId);
     }
   }
   async function approveCurrent() {
@@ -133,6 +214,7 @@ export default function ConnectedApp() {
     const snapshot = data as ApprovedPayload;
     setApproved(snapshot);setViewing(null);setArchive(old=>[snapshot,...old]);
     setNotice('Version approved and locked. Customer-safe export is available.');
+    await refreshRatesAndArchive(workspaceId);
   }
   async function revise() {
     if (!ticket || !approved) throw new Error('An approved version is required');
@@ -141,11 +223,12 @@ export default function ConnectedApp() {
     });
     if (dbError) throw dbError;
     const next = data as {revisionId:string;version:number};
-    setTicket({...ticket,revisionId:next.revisionId,version:next.version});
+    setTicket({...ticket,revisionId:next.revisionId,version:next.version,editCounter:0});
     setLines(approved.lines.map(l => ({id:crypto.randomUUID(),label:l.label,kind:l.kind,
       quantityMilli:l.quantityMilli,unitPriceCents:l.unitPriceCents,taxBasis:l.taxBasis})));
     setApproved(null);setViewing(null);setDirty(false);
     setNotice('New draft revision created. Original approved version remains locked.');
+    await refreshRatesAndArchive(workspaceId);
   }
   async function createWorkspace() {
     if (!user) throw new Error('Sign-in required');
@@ -155,15 +238,40 @@ export default function ConnectedApp() {
     if (dbError) throw dbError;
     setWorkspaceName('');await refreshWorkspaces();
   }
+  async function saveBusinessProfile() {
+    if (!workspaceId || !businessName.trim()) throw new Error('Enter your business name');
+    const normalizedAbn=businessAbn.replace(/\s/g,'');
+    if (normalizedAbn && !/^\d{11}$/.test(normalizedAbn)) throw new Error('ABN must contain 11 digits');
+    const {data,error:dbError}=await client.from('workspaces').update({
+      name:businessName.trim(),abn:normalizedAbn||null,
+      contact_email:businessEmail.trim()||null,contact_phone:businessPhone.trim()||null,
+      contact_address:businessAddress.trim()||null
+    }).eq('id',workspaceId).select('id');
+    if (dbError) throw dbError;
+    if (!data?.length) throw new Error('This account cannot edit the selected business profile');
+    await refreshWorkspaces();
+    setNotice('Business profile saved.');
+  }
+  async function createCustomer() {
+    if (!workspaceId || !newCustomerName.trim()) throw new Error('Enter the customer name');
+    const {error:dbError}=await client.from('customers').insert({
+      workspace_id:workspaceId,name:newCustomerName.trim(),
+      email:newCustomerEmail.trim()||null,phone:newCustomerPhone.trim()||null,
+      address:newCustomerAddress.trim()||null
+    });
+    if (dbError) throw dbError;
+    setNewCustomerName('');setNewCustomerEmail('');setNewCustomerPhone('');setNewCustomerAddress('');
+    await refreshRatesAndArchive(workspaceId);setNotice('Customer saved to this contractor workspace.');
+  }
   async function createRate() {
     if (!rateLabel.trim() || !workspaceId) throw new Error('Enter a rate description');
     const price = parseAudCents(ratePrice);
     const {error:dbError} = await client.from('rate_book_items').insert({
-      workspace_id:workspaceId,label:rateLabel.trim(),kind:'supply',
-      unit:rateUnit,unit_price_cents:price,tax_basis:'inclusive'
+      workspace_id:workspaceId,label:rateLabel.trim(),kind:rateKind,
+      unit:rateUnit,unit_price_cents:price,tax_basis:rateTaxBasis
     });
     if (dbError) throw dbError;
-    setRateLabel('');await refreshRatesAndArchive(workspaceId);setNotice('Contractor rate added (GST-inclusive).');
+    setRateLabel('');await refreshRatesAndArchive(workspaceId);setNotice('Contractor rate added.');
   }
   if (checkingAuth) return <div className="auth-card">Checking your secure session…</div>;
   if (!user) return <div className="portal-page"><div className="auth-card"><span className="eyebrow">THE QUOTE GUY PRESENTS</span><h1>FA-Quotes</h1><p>Fast Accurate Quotes — Quote Faster.</p><h2>Sign in to your contractor workspace</h2><p className="muted">A sign-in link is sent only when you request one. No customer messages are sent.</p>
