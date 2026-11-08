@@ -194,8 +194,7 @@ export default function ConnectedApp() {
     } else {
       const {data,error:dbError} = await client.rpc('replace_draft_lines',{
         p_revision_id:ticket.revisionId,p_expected_version:ticket.version,
-      p_expected_edit_counter:ticket.editCounter,p_lines:payload,
-        p_expected_edit_counter:ticket.editCounter
+      p_lines:payload,p_expected_edit_counter:ticket.editCounter
       });
       if (dbError) throw dbError;
       const nextCounter=Number(data?.editCounter);
@@ -208,7 +207,8 @@ export default function ConnectedApp() {
   async function approveCurrent() {
     if (!ticket || dirty) throw new Error('Save the draft before approving');
     const {data,error:dbError} = await client.rpc('approve_quote_revision',{
-      p_revision_id:ticket.revisionId,p_expected_version:ticket.version
+      p_revision_id:ticket.revisionId,p_expected_version:ticket.version,
+      p_expected_edit_counter:ticket.editCounter
     });
     if (dbError) throw dbError;
     const snapshot = data as ApprovedPayload;
@@ -295,18 +295,64 @@ export default function ConnectedApp() {
       <nav className="portal-tabs no-print" aria-label="Contractor workspace">
         <button className={tab==='quotes'?'active':''} onClick={()=>setTab('quotes')}>Quote builder</button>
         <button className={tab==='rates'?'active':''} onClick={()=>setTab('rates')}>Rate book ({rates.length})</button>
+        <button className={tab==='customers'?'active':''} onClick={()=>setTab('customers')}>Customers ({customers.length})</button>
+        <button className={tab==='business'?'active':''} onClick={()=>setTab('business')}>Business profile</button>
         <button className={tab==='history'?'active':''} onClick={()=>setTab('history')}>Approved history ({archive.length})</button>
       </nav>
       {tab==='rates' && <section className="panel no-print"><h2>{selectedWorkspace?.name} — rates</h2><p className="muted">Each rate belongs to this business only. Review prices and GST before quoting.</p>
         <div className="table-wrap"><table><thead><tr><th>Item</th><th>Unit</th><th>Price</th></tr></thead><tbody>{rates.map(r=><tr key={r.id}><td>{r.label}</td><td>{r.unit}</td><td>{aud(r.unit_price_cents)} {r.tax_basis==='inclusive'?'incl':'ex'} GST</td></tr>)}</tbody></table></div>
-        <h3>Add a contractor rate</h3><div className="field-grid"><label>Description<input value={rateLabel} onChange={e=>setRateLabel(e.target.value)} /></label><label>Unit<input value={rateUnit} onChange={e=>setRateUnit(e.target.value)} /></label><label>Unit price incl GST (AUD)<input value={ratePrice} onChange={e=>setRatePrice(e.target.value)} /></label></div>
+        <h3>Add a contractor rate</h3><div className="field-grid">
+          <label>Description<input value={rateLabel} onChange={e=>setRateLabel(e.target.value)} /></label>
+          <label>Unit<input value={rateUnit} onChange={e=>setRateUnit(e.target.value)} /></label>
+          <label>Line category<select value={rateKind} onChange={e=>setRateKind(e.target.value as LineKind)}><option value="supply">Materials supply</option><option value="installation">Installation labour</option><option value="preparation">Preparation / demolition</option><option value="other">Other</option></select></label>
+          <label>GST treatment<select value={rateTaxBasis} onChange={e=>setRateTaxBasis(e.target.value as TaxBasis)}><option value="inclusive">Price includes GST</option><option value="exclusive">Price excludes GST</option></select></label>
+          <label>Unit price (AUD)<input value={ratePrice} onChange={e=>setRatePrice(e.target.value)} /></label>
+        </div>
         <button className="primary" disabled={busy} onClick={()=>void execute(createRate)}>Save rate</button>
       </section>}
+      {tab==='business' && <section className="panel no-print"><span className="eyebrow">CONTRACTOR IDENTITY</span><h2>Business profile</h2>
+        <p className="muted">Business details are stored in this contractor workspace. Approved quotes retain their original business details.</p>
+        <div className="field-grid">
+          <label>Trading / business name<input value={businessName} onChange={e=>setBusinessName(e.target.value)}/></label>
+          <label>Australian Business Number<input value={businessAbn} onChange={e=>setBusinessAbn(e.target.value)} placeholder="11 digits"/></label>
+          <label>Business email<input type="email" value={businessEmail} onChange={e=>setBusinessEmail(e.target.value)}/></label>
+          <label>Business phone<input value={businessPhone} onChange={e=>setBusinessPhone(e.target.value)}/></label>
+          <label>Business address<input value={businessAddress} onChange={e=>setBusinessAddress(e.target.value)}/></label>
+        </div>
+        <button className="primary" disabled={busy} onClick={()=>void execute(saveBusinessProfile)}>Save business profile</button>
+      </section>}
+      {tab==='customers' && <section className="panel no-print"><span className="eyebrow">CONTRACTOR CUSTOMER RECORDS</span><h2>Customers</h2>
+        {customers.length===0?<p>No customers saved yet.</p>:<div className="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Action</th></tr></thead><tbody>
+          {customers.map(c=><tr key={c.id}><td>{c.name}</td><td>{c.email||'—'}</td><td>{c.phone||'—'}</td><td><button className="secondary" onClick={()=>{newQuote();selectCustomer(c.id);}}>Quote customer</button></td></tr>)}
+        </tbody></table></div>}
+        <h3>New customer</h3><div className="field-grid">
+          <label>Customer name<input value={newCustomerName} onChange={e=>setNewCustomerName(e.target.value)}/></label>
+          <label>Email<input type="email" value={newCustomerEmail} onChange={e=>setNewCustomerEmail(e.target.value)}/></label>
+          <label>Phone<input value={newCustomerPhone} onChange={e=>setNewCustomerPhone(e.target.value)}/></label>
+          <label>Address<input value={newCustomerAddress} onChange={e=>setNewCustomerAddress(e.target.value)}/></label>
+        </div>
+        <button className="primary" disabled={busy} onClick={()=>void execute(createCustomer)}>Save customer</button>
+      </section>}
       {tab==='history' && <section className="panel no-print"><h2>Approved customer quotes</h2>{archive.length===0?<p>No approved quotes yet.</p>:<div className="history-list">{archive.map((p,i)=><button key={p.quoteId+'-'+p.version+'-'+i} onClick={()=>{setViewing(p);setTab('quotes');}}><strong>{p.quoteNumber} · v{p.version}</strong><span>{p.customerName} — {aud(p.grossCents)}</span></button>)}</div>}</section>}
-      {tab==='quotes' && <div className="portal-grid">
+      {tab==='quotes' && <><section className="panel no-print"><div className="panel-heading"><div><span className="eyebrow">PERSISTED WORKSPACE JOBS</span><h2>Saved drafts ({drafts.length})</h2></div></div>
+        {drafts.length===0?<p className="muted">No saved drafts. Create one below and reopen it after signing in again.</p>:
+          <div className="history-list">{drafts.map(d=><button key={d.revisionId} disabled={busy} onClick={()=>void execute(()=>resumeDraft(d))}>
+            <strong>{d.quoteNumber} · v{d.version}</strong><span>{d.customerName} — {d.projectTitle} · Resume draft</span>
+          </button>)}</div>}
+      </section><div className="portal-grid">
         <section className="portal-left no-print">
           <article className="panel"><div className="panel-heading"><div><span className="eyebrow">CONTRACTOR QUOTE</span><h2>{ticket?.quoteNumber ?? 'New quotation'}</h2></div><span className="state">{approved?'Approved':ticket?'Saved draft':'Unsaved draft'} {ticket? 'v'+ticket.version:''}</span></div>
-            <div className="field-grid"><label>Customer name<input value={customerName} disabled={!!ticket} onChange={e=>setCustomerName(e.target.value)} /></label><label>Project title<input value={projectTitle} disabled={!!ticket} onChange={e=>setProjectTitle(e.target.value)} /></label><label>Job location<input value={jobAddress} disabled={!!ticket} onChange={e=>setJobAddress(e.target.value)} /></label></div>
+            <div className="field-grid">
+              <label>Existing customer / new customer<select value={existingCustomerId} disabled={!!ticket} onChange={e=>selectCustomer(e.target.value)}>
+                <option value="">New customer</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+              </select></label>
+              <label>Customer name<input value={customerName} disabled={!!ticket||!!existingCustomerId} onChange={e=>setCustomerName(e.target.value)} /></label>
+              <label>Customer email<input type="email" value={customerEmail} disabled={!!ticket||!!existingCustomerId} onChange={e=>setCustomerEmail(e.target.value)}/></label>
+              <label>Customer phone<input value={customerPhone} disabled={!!ticket||!!existingCustomerId} onChange={e=>setCustomerPhone(e.target.value)}/></label>
+              <label>Customer address<input value={customerAddress} disabled={!!ticket||!!existingCustomerId} onChange={e=>setCustomerAddress(e.target.value)}/></label>
+              <label>Project title<input value={projectTitle} disabled={!!ticket} onChange={e=>setProjectTitle(e.target.value)} /></label>
+              <label>Job location<input value={jobAddress} disabled={!!ticket} onChange={e=>setJobAddress(e.target.value)} /></label>
+            </div>
           </article>
           <article className="panel"><h2>Pricing and quantities</h2>{lines.map((line,i)=><div className="line-editor" key={line.id}>
             <div className="line-title"><strong>Line {i+1}</strong><button className="text-button" disabled={!!approved||lines.length===1} onClick={()=>{setLines(old=>old.filter(l=>l.id!==line.id));setDirty(true);}}>Remove</button></div>
@@ -330,7 +376,7 @@ export default function ConnectedApp() {
         </section>
         {visibleApproved ? <section className="quote-preview exportable print-zone"><ApprovedDocument data={visibleApproved}/></section> :
           <section className="panel portal-draft-note no-print"><span className="eyebrow">DOCUMENT CONTROL</span><h2>Awaiting contractor approval</h2><p>Only an approved version can be exported. Save the draft, confirm the numbers and approve it first.</p></section>}
-      </div>}
+      </div></>}
     </> : <section className="panel"><h2>Create your first workspace</h2><p>Each paving contractor has separate quotes, rates and customers. Enter your business name above and select Create workspace.</p></section>}
   </div>;
 }
