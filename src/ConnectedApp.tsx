@@ -35,6 +35,8 @@ export default function ConnectedApp() {
   const [businessEmail,setBusinessEmail] = useState('');
   const [businessPhone,setBusinessPhone] = useState('');
   const [businessAddress,setBusinessAddress] = useState('');
+  const [editingRateId,setEditingRateId] = useState('');
+  const [editingCustomerId,setEditingCustomerId] = useState('');
   const [rateKind,setRateKind] = useState<LineKind>('supply');
   const [rateTaxBasis,setRateTaxBasis] = useState<TaxBasis>('inclusive');
   const [rateLabel,setRateLabel] = useState('');
@@ -252,26 +254,52 @@ export default function ConnectedApp() {
     await refreshWorkspaces();
     setNotice('Business profile saved.');
   }
+  function beginCustomerEdit(customer:Customer) {
+    setEditingCustomerId(customer.id);
+    setNewCustomerName(customer.name);setNewCustomerEmail(customer.email??'');
+    setNewCustomerPhone(customer.phone??'');setNewCustomerAddress(customer.address??'');
+  }
+  function beginRateEdit(rate:Rate) {
+    setEditingRateId(rate.id);
+    setRateLabel(rate.label);setRateUnit(rate.unit);
+    setRateKind(rate.kind);setRateTaxBasis(rate.tax_basis);
+    setRatePrice((Number(rate.unit_price_cents)/100).toFixed(2));
+  }
   async function createCustomer() {
     if (!workspaceId || !newCustomerName.trim()) throw new Error('Enter the customer name');
-    const {error:dbError}=await client.from('customers').insert({
-      workspace_id:workspaceId,name:newCustomerName.trim(),
-      email:newCustomerEmail.trim()||null,phone:newCustomerPhone.trim()||null,
-      address:newCustomerAddress.trim()||null
-    });
-    if (dbError) throw dbError;
-    setNewCustomerName('');setNewCustomerEmail('');setNewCustomerPhone('');setNewCustomerAddress('');
-    await refreshRatesAndArchive(workspaceId);setNotice('Customer saved to this contractor workspace.');
+    const details={
+      name:newCustomerName.trim(),email:newCustomerEmail.trim()||null,
+      phone:newCustomerPhone.trim()||null,address:newCustomerAddress.trim()||null
+    };
+    if (editingCustomerId) {
+      const {data,error:dbError}=await client.from('customers').update(details)
+        .eq('id',editingCustomerId).eq('workspace_id',workspaceId).select('id');
+      if (dbError) throw dbError;
+      if (!data?.length) throw new Error('Customer update not permitted');
+    } else {
+      const {error:dbError}=await client.from('customers').insert({...details,workspace_id:workspaceId});
+      if (dbError) throw dbError;
+    }
+    setEditingCustomerId('');setNewCustomerName('');setNewCustomerEmail('');
+    setNewCustomerPhone('');setNewCustomerAddress('');
+    await refreshRatesAndArchive(workspaceId);setNotice('Customer record saved to this workspace.');
   }
   async function createRate() {
     if (!rateLabel.trim() || !workspaceId) throw new Error('Enter a rate description');
     const price = parseAudCents(ratePrice);
-    const {error:dbError} = await client.from('rate_book_items').insert({
-      workspace_id:workspaceId,label:rateLabel.trim(),kind:rateKind,
-      unit:rateUnit,unit_price_cents:price,tax_basis:rateTaxBasis
-    });
-    if (dbError) throw dbError;
-    setRateLabel('');await refreshRatesAndArchive(workspaceId);setNotice('Contractor rate added.');
+    const details={label:rateLabel.trim(),kind:rateKind,
+      unit:rateUnit,unit_price_cents:price,tax_basis:rateTaxBasis};
+    if (editingRateId) {
+      const {data,error:dbError}=await client.from('rate_book_items').update(details)
+        .eq('id',editingRateId).eq('workspace_id',workspaceId).select('id');
+      if (dbError) throw dbError;
+      if (!data?.length) throw new Error('Rate update not permitted');
+    } else {
+      const {error:dbError}=await client.from('rate_book_items').insert({...details,workspace_id:workspaceId});
+      if (dbError) throw dbError;
+    }
+    setEditingRateId('');setRateLabel('');
+    await refreshRatesAndArchive(workspaceId);setNotice('Contractor rate saved.');
   }
   if (checkingAuth) return <div className="auth-card">Checking your secure session…</div>;
   if (!user) return <div className="portal-page"><div className="auth-card"><span className="eyebrow">THE QUOTE GUY PRESENTS</span><h1>FA-Quotes</h1><p>Fast Accurate Quotes — Quote Faster.</p><h2>Sign in to your contractor workspace</h2><p className="muted">A sign-in link is sent only when you request one. No customer messages are sent.</p>
@@ -300,15 +328,16 @@ export default function ConnectedApp() {
         <button className={tab==='history'?'active':''} onClick={()=>setTab('history')}>Approved history ({archive.length})</button>
       </nav>
       {tab==='rates' && <section className="panel no-print"><h2>{selectedWorkspace?.name} — rates</h2><p className="muted">Each rate belongs to this business only. Review prices and GST before quoting.</p>
-        <div className="table-wrap"><table><thead><tr><th>Item</th><th>Unit</th><th>Price</th></tr></thead><tbody>{rates.map(r=><tr key={r.id}><td>{r.label}</td><td>{r.unit}</td><td>{aud(r.unit_price_cents)} {r.tax_basis==='inclusive'?'incl':'ex'} GST</td></tr>)}</tbody></table></div>
-        <h3>Add a contractor rate</h3><div className="field-grid">
+        <div className="table-wrap"><table><thead><tr><th>Item</th><th>Unit</th><th>Price</th><th></th></tr></thead><tbody>{rates.map(r=><tr key={r.id}><td>{r.label}</td><td>{r.unit}</td><td>{aud(r.unit_price_cents)} {r.tax_basis==='inclusive'?'incl':'ex'} GST</td><td><button className="secondary" onClick={()=>beginRateEdit(r)}>Edit</button></td></tr>)}</tbody></table></div>
+        <h3>{editingRateId?'Edit contractor rate':'Add a contractor rate'}</h3><div className="field-grid">
           <label>Description<input value={rateLabel} onChange={e=>setRateLabel(e.target.value)} /></label>
           <label>Unit<input value={rateUnit} onChange={e=>setRateUnit(e.target.value)} /></label>
           <label>Line category<select value={rateKind} onChange={e=>setRateKind(e.target.value as LineKind)}><option value="supply">Materials supply</option><option value="installation">Installation labour</option><option value="preparation">Preparation / demolition</option><option value="other">Other</option></select></label>
           <label>GST treatment<select value={rateTaxBasis} onChange={e=>setRateTaxBasis(e.target.value as TaxBasis)}><option value="inclusive">Price includes GST</option><option value="exclusive">Price excludes GST</option></select></label>
           <label>Unit price (AUD)<input value={ratePrice} onChange={e=>setRatePrice(e.target.value)} /></label>
         </div>
-        <button className="primary" disabled={busy} onClick={()=>void execute(createRate)}>Save rate</button>
+        <button className="primary" disabled={busy} onClick={()=>void execute(createRate)}>{editingRateId?'Save updated rate':'Save new rate'}</button>
+        {editingRateId && <button className="secondary" onClick={()=>{setEditingRateId('');setRateLabel('');}}>Cancel edit</button>}
       </section>}
       {tab==='business' && <section className="panel no-print"><span className="eyebrow">CONTRACTOR IDENTITY</span><h2>Business profile</h2>
         <p className="muted">Business details are stored in this contractor workspace. Approved quotes retain their original business details.</p>
@@ -322,16 +351,17 @@ export default function ConnectedApp() {
         <button className="primary" disabled={busy} onClick={()=>void execute(saveBusinessProfile)}>Save business profile</button>
       </section>}
       {tab==='customers' && <section className="panel no-print"><span className="eyebrow">CONTRACTOR CUSTOMER RECORDS</span><h2>Customers</h2>
-        {customers.length===0?<p>No customers saved yet.</p>:<div className="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Action</th></tr></thead><tbody>
-          {customers.map(c=><tr key={c.id}><td>{c.name}</td><td>{c.email||'—'}</td><td>{c.phone||'—'}</td><td><button className="secondary" onClick={()=>{newQuote();selectCustomer(c.id);}}>Quote customer</button></td></tr>)}
+        {customers.length===0?<p>No customers saved yet.</p>:<div className="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Actions</th></tr></thead><tbody>
+          {customers.map(c=><tr key={c.id}><td>{c.name}</td><td>{c.email||'—'}</td><td>{c.phone||'—'}</td><td><button className="secondary" onClick={()=>{newQuote();selectCustomer(c.id);}}>Quote</button> <button className="secondary" onClick={()=>beginCustomerEdit(c)}>Edit</button></td></tr>)}
         </tbody></table></div>}
-        <h3>New customer</h3><div className="field-grid">
+        <h3>{editingCustomerId?'Edit customer':'New customer'}</h3><div className="field-grid">
           <label>Customer name<input value={newCustomerName} onChange={e=>setNewCustomerName(e.target.value)}/></label>
           <label>Email<input type="email" value={newCustomerEmail} onChange={e=>setNewCustomerEmail(e.target.value)}/></label>
           <label>Phone<input value={newCustomerPhone} onChange={e=>setNewCustomerPhone(e.target.value)}/></label>
           <label>Address<input value={newCustomerAddress} onChange={e=>setNewCustomerAddress(e.target.value)}/></label>
         </div>
-        <button className="primary" disabled={busy} onClick={()=>void execute(createCustomer)}>Save customer</button>
+        <button className="primary" disabled={busy} onClick={()=>void execute(createCustomer)}>{editingCustomerId?'Save changes':'Save new customer'}</button>
+        {editingCustomerId && <button className="secondary" onClick={()=>{setEditingCustomerId('');setNewCustomerName('');setNewCustomerEmail('');setNewCustomerPhone('');setNewCustomerAddress('');}}>Cancel edit</button>
       </section>}
       {tab==='history' && <section className="panel no-print"><h2>Approved customer quotes</h2>{archive.length===0?<p>No approved quotes yet.</p>:<div className="history-list">{archive.map((p,i)=><button key={p.quoteId+'-'+p.version+'-'+i} onClick={()=>{setViewing(p);setTab('quotes');}}><strong>{p.quoteNumber} · v{p.version}</strong><span>{p.customerName} — {aud(p.grossCents)}</span></button>)}</div>}</section>}
       {tab==='quotes' && <><section className="panel no-print"><div className="panel-heading"><div><span className="eyebrow">PERSISTED WORKSPACE JOBS</span><h2>Saved drafts ({drafts.length})</h2></div></div>
