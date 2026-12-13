@@ -1,0 +1,17 @@
+.job-folder h2{margin-bottom:4px}
+.job-memory{border-top:1px solid #e8eee9;margin-top:24px;padding-top:8px}
+.job-memory h3{margin:18px 0}
+.job-memory textarea{width:100%;resize:vertical;border:1px solid #d8e0db;border-radius:7px;padding:12px;font:inherit;line-height:1.5;color:#263734}
+.job-memory textarea:focus{outline:2px solid #d5a45e;outline-offset:1px}
+.job-memory>.primary{margin-top:12px}
+.job-note-list,.job-file-list{display:grid;gap:10px;margin-top:16px}
+.job-note-list article,.job-file-list article{border:1px solid #e5e9e3;border-radius:8px;padding:13px;background:#fafbf9}
+.job-note-list time,.job-file-list span{display:block;color:#71817c;font-size:11px}
+.job-note-list p{white-space:pre-wrap;margin:8px 0 0}
+.job-upload,.job-file-list article{display:flex;align-items:end;justify-content:space-between;gap:14px}
+.job-upload label{flex:1}
+.job-file-list article{align-items:center}
+.job-file-list article>div:last-child{display:flex;align-items:center;gap:8px}
+.job-file-list strong{overflow-wrap:anywhere}
+.job-file-list .text-button{white-space:nowrap}
+@media(max-width:700px){.job-folder>.panel-heading,.job-upload,.job-file-list article{align-items:stretch;flex-direction:column}.job-file-list article>div:last-child{justify-content:flex-start}}
