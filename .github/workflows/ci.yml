@@ -54,5 +54,6 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/202611090002_quote_rpc.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/202611090003_replace_draft_lines.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/202611090004_day1_hardening.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/202611090005_job_memory.sql
       - name: Verify tenant isolation, GST and approval invariants
         run: psql -v ON_ERROR_STOP=1 -f tests/sql/day1_security.sql

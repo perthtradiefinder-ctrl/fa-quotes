@@ -5,10 +5,31 @@ create role authenticated nologin;
 create role anon nologin;
 create schema auth;
 create table auth.users(id uuid primary key);
+create schema storage;
+create table storage.buckets(
+  id text primary key,
+  name text not null unique,
+  public boolean not null default false,
+  file_size_limit bigint,
+  allowed_mime_types text[]
+);
+create table storage.objects(
+  id uuid primary key default gen_random_uuid(),
+  bucket_id text not null references storage.buckets(id),
+  name text not null,
+  unique(bucket_id,name)
+);
+alter table storage.objects enable row level security;
+create function storage.foldername(path text) returns text[] immutable language sql as $fn$
+  select string_to_array(path,'/')
+$fn$;
 create function auth.uid() returns uuid stable language sql as $fn$
   select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
 $fn$;
 grant usage on schema auth to authenticated, anon;
+grant usage on schema storage to authenticated, anon;
+grant select on storage.buckets to authenticated, anon;
+grant select,insert,delete on storage.objects to authenticated, anon;
 grant execute on function auth.uid() to authenticated, anon;
 grant usage on schema public to authenticated, anon;
 alter default privileges in schema public grant select,insert,update,delete on tables to authenticated;

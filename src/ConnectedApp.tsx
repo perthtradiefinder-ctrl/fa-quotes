@@ -3,9 +3,14 @@ import type {User} from '@supabase/supabase-js';
 import {supabase} from './data/client';
 import {aud, calculateQuote, type CalculatedLine, type PricingLine, type LineKind, type TaxBasis} from './domain/quote';
 import {parseAudCents, parseQuantityMilli} from './domain/parse';
+import {buildJobBackup} from './domain/jobBackup';
+import './job-folder.css';
 type Workspace = {id:string; name:string; abn:string|null;contact_email:string|null;contact_phone:string|null;contact_address:string|null};
 type Customer = {id:string;name:string;email:string|null;phone:string|null;address:string|null};
 type Supplier = {id:string;name:string;website:string|null};
+type JobNote = {id:string;note:string;author_id:string;created_at:string};
+type JobAttachment = {id:string;object_path:string;file_name:string;content_type:string;
+  category:'photo'|'receipt'|'document'|'other';size_bytes:number;created_at:string};
 type DraftSummary = {revisionId:string;quoteId:string;version:number;editCounter:number;quoteNumber:string;customerId:string;customerName:string;projectTitle:string;jobAddress:string};
 type Rate = {id:string;label:string;unit:string;kind:LineKind;unit_price_cents:number;tax_basis:TaxBasis};
 type DraftTicket = {quoteId:string;quoteNumber:string;revisionId:string;version:number;editCounter:number;customerId?:string};
@@ -24,6 +29,7 @@ function safeError(error: unknown): string {
 export default function ConnectedApp() {
   const [checkingAuth,setCheckingAuth] = useState(true);
   const requestSequence=useRef(0);
+  const jobRequestSequence=useRef(0);
   const [user,setUser] = useState<User|null>(null);
   const [email,setEmail] = useState('');
   const [workspaces,setWorkspaces] = useState<Workspace[]>([]);
@@ -65,13 +71,24 @@ export default function ConnectedApp() {
   const [approved,setApproved] = useState<ApprovedPayload|null>(null);
   const [archive,setArchive] = useState<ApprovedPayload[]>([]);
   const [viewing,setViewing] = useState<ApprovedPayload|null>(null);
-  const [tab,setTab] = useState<'quotes'|'rates'|'customers'|'suppliers'|'business'|'history'>('quotes');
+  const [jobNotes,setJobNotes] = useState<JobNote[]>([]);
+  const [jobAttachments,setJobAttachments] = useState<JobAttachment[]>([]);
+  const [jobFolderContext,setJobFolderContext] = useState('');
+  const [jobNote,setJobNote] = useState('');
+  const [attachmentCategory,setAttachmentCategory] = useState<JobAttachment['category']>('photo');
+  const [jobFolderLoading,setJobFolderLoading] = useState(false);
+  const [tab,setTab] = useState<'quotes'|'rates'|'customers'|'suppliers'|'business'|'history'|'jobFolder'>('quotes');
   const [busy,setBusy] = useState(false);
   const [notice,setNotice] = useState('');
   const [error,setError] = useState('');
   const totals = useMemo(() => {try {return calculateQuote(lines);}catch{return null;}},[lines]);
   const selectedWorkspace = workspaces.find(w => w.id === workspaceId);
   const visibleApproved = viewing ?? approved;
+  const activeJobQuoteId = viewing?.quoteId ?? approved?.quoteId ?? ticket?.quoteId ?? '';
+  const activeJobContext = `${workspaceId}:${activeJobQuoteId}`;
+  const jobFolderReady = Boolean(activeJobQuoteId)&&jobFolderContext===activeJobContext;
+  const activeJobTitle = visibleApproved?.projectTitle ?? projectTitle;
+  const activeJobNumber = visibleApproved?.quoteNumber ?? ticket?.quoteNumber ?? '';
 
   useEffect(() => {
     let alive = true;
@@ -86,6 +103,7 @@ export default function ConnectedApp() {
     void refreshWorkspaces();
   },[user?.id]);
   useEffect(() => {
+    setTab('quotes');setJobNotes([]);setJobAttachments([]);setJobNote('');
     setEditingRateId('');setEditingCustomerId('');setEditingSupplierId('');
     setRateLabel('');setSupplierName('');setSupplierWebsite('');
     setNewCustomerName('');setNewCustomerEmail('');setNewCustomerPhone('');setNewCustomerAddress('');
@@ -100,6 +118,16 @@ export default function ConnectedApp() {
     }
     void refreshRatesAndArchive(workspaceId);
   },[workspaceId]);
+  useEffect(() => {
+    jobRequestSequence.current++;
+    setJobNotes([]);setJobAttachments([]);setJobNote('');setJobFolderContext('');
+    if (!workspaceId || !activeJobQuoteId) {
+      setJobFolderLoading(false);
+      return;
+    }
+    void refreshJobFolder(workspaceId,activeJobQuoteId);
+    return () => {jobRequestSequence.current++;};
+  },[workspaceId,activeJobQuoteId]);
   useEffect(() => {
     const w=workspaces.find(w=>w.id===workspaceId);
     setBusinessName(w?.name??'');
@@ -147,6 +175,120 @@ export default function ConnectedApp() {
         customerName:customerMap.get(q.customer_id)?.name??'Customer',
         projectTitle:q.project_title,jobAddress:q.job_address??''}];
     }));
+  }
+  async function refreshJobFolder(id:string,quoteId:string) {
+    const currentRequest=++jobRequestSequence.current;
+    setJobFolderLoading(true);setJobFolderContext('');
+    const [notesResponse,attachmentsResponse]=await Promise.all([
+      client.from('job_notes').select('id,note,author_id,created_at')
+        .eq('workspace_id',id).eq('quote_id',quoteId).order('created_at',{ascending:false}),
+      client.from('job_attachments').select('id,object_path,file_name,content_type,category,size_bytes,created_at')
+        .eq('workspace_id',id).eq('quote_id',quoteId).order('created_at',{ascending:false})
+    ]);
+    if(currentRequest!==jobRequestSequence.current)return;
+    const dbError=notesResponse.error??attachmentsResponse.error;
+    if(dbError){setError(dbError.message);setJobFolderLoading(false);return;}
+    setJobNotes((notesResponse.data??[]) as JobNote[]);
+    setJobAttachments((attachmentsResponse.data??[]) as JobAttachment[]);
+    setJobFolderContext(`${id}:${quoteId}`);
+    setJobFolderLoading(false);
+  }
+  async function addJobNote() {
+    const note=jobNote.trim();
+    if(!workspaceId||!activeJobQuoteId||!user)throw new Error('Open a saved job before adding a note');
+    if(!note||note.length>4000)throw new Error('Job notes must be between 1 and 4,000 characters');
+    const {error:dbError}=await client.from('job_notes').insert({
+      workspace_id:workspaceId,quote_id:activeJobQuoteId,author_id:user.id,note
+    });
+    if(dbError)throw dbError;
+    setJobNote('');
+    await refreshJobFolder(workspaceId,activeJobQuoteId);
+    setNotice('Job note saved to the private folder.');
+  }
+  async function uploadJobFiles(files:File[]) {
+    if(!workspaceId||!activeJobQuoteId||!user)throw new Error('Open a saved job before uploading files');
+    const allowedTypes=new Set(['image/jpeg','image/png','image/webp','image/heic','image/heif','application/pdf']);
+    for(const file of files) {
+      if(!allowedTypes.has(file.type))throw new Error(`${file.name}: use a JPG, PNG, WebP, HEIC, HEIF or PDF file`);
+      if(file.size<1||file.size>26214400)throw new Error(`${file.name}: file size must be 25 MB or less`);
+      if(file.name.trim().length>255)throw new Error(`${file.name}: file name is too long`);
+    }
+    try {
+      for(const file of files) {
+        const safeName=file.name.replace(/[^A-Za-z0-9._-]+/g,'_').replace(/^\.+/,'').slice(0,120)||'attachment';
+        const objectPath=`${workspaceId}/${activeJobQuoteId}/${crypto.randomUUID()}-${safeName}`;
+        const {error:uploadError}=await client.storage.from('job-files').upload(objectPath,file,{
+          contentType:file.type,upsert:false
+        });
+        if(uploadError)throw uploadError;
+        const {error:metadataError}=await client.from('job_attachments').insert({
+          workspace_id:workspaceId,quote_id:activeJobQuoteId,uploaded_by:user.id,
+          object_path:objectPath,file_name:file.name,content_type:file.type,
+          category:attachmentCategory,size_bytes:file.size
+        });
+        if(metadataError) {
+          const {error:cleanupError}=await client.storage.from('job-files').remove([objectPath]);
+          if(cleanupError)throw new Error(`${metadataError.message}; uploaded file cleanup failed: ${cleanupError.message}`);
+          throw metadataError;
+        }
+      }
+      setNotice(`${files.length} file${files.length===1?'':'s'} saved to this job folder.`);
+    } finally {
+      await refreshJobFolder(workspaceId,activeJobQuoteId);
+    }
+  }
+  async function downloadJobAttachment(attachment:JobAttachment) {
+    const {data,error:downloadError}=await client.storage.from('job-files').download(attachment.object_path);
+    if(downloadError)throw downloadError;
+    const url=URL.createObjectURL(data);
+    const link=document.createElement('a');
+    link.href=url;link.download=attachment.file_name;link.click();
+    window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  async function removeJobAttachment(attachment:JobAttachment) {
+    const {error:storageError}=await client.storage.from('job-files').remove([attachment.object_path]);
+    if(storageError)throw storageError;
+    const {data,error:dbError}=await client.from('job_attachments').delete()
+      .eq('id',attachment.id).eq('workspace_id',workspaceId).select('id');
+    if(dbError)throw dbError;
+    if(!data?.length)throw new Error('File record could not be removed from this workspace');
+    await refreshJobFolder(workspaceId,activeJobQuoteId);
+    setNotice('Attachment removed from this job folder.');
+  }
+  async function downloadJobBackup() {
+    if(!workspaceId||!activeJobQuoteId)throw new Error('Open a saved job before creating a backup');
+    const totalBytes=jobAttachments.reduce((total,attachment)=>total+attachment.size_bytes,0);
+    if(totalBytes>104857600)throw new Error('This job folder exceeds the 100 MB ZIP limit. Download its files individually.');
+    const attachments:(JobAttachment&{data:Uint8Array})[]=[];
+    for(const attachment of jobAttachments) {
+      const {data,error:downloadError}=await client.storage.from('job-files').download(attachment.object_path);
+      if(downloadError)throw downloadError;
+      attachments.push({...attachment,data:new Uint8Array(await data.arrayBuffer())});
+    }
+    const quoteSnapshot=visibleApproved?{
+      status:'approved',quoteNumber:visibleApproved.quoteNumber,version:visibleApproved.version,
+      approvedAt:visibleApproved.approvedAt,lines:visibleApproved.lines,
+      netCents:visibleApproved.netCents,gstCents:visibleApproved.gstCents,grossCents:visibleApproved.grossCents
+    }:{
+      status:'draft',quoteNumber:activeJobNumber,version:ticket?.version??null,saved:!dirty,
+      lines:lines.map(({label,kind,quantityMilli,unitPriceCents,taxBasis})=>({
+        label,kind,quantityMilli,unitPriceCents,taxBasis
+      })),
+      totals:totals?{netCents:totals.netCents,gstCents:totals.gstCents,grossCents:totals.grossCents}:null
+    };
+    const zip=buildJobBackup({
+      workspaceId,quoteId:activeJobQuoteId,quoteNumber:activeJobNumber,
+      projectTitle:activeJobTitle,
+      customerName:visibleApproved?.customerName??customerName,
+      jobAddress:visibleApproved?.siteAddress??jobAddress,
+      status:visibleApproved?'approved':'draft',quote:quoteSnapshot
+    },jobNotes,attachments);
+    const blobBytes=new ArrayBuffer(zip.byteLength);
+    new Uint8Array(blobBytes).set(zip);
+    const url=URL.createObjectURL(new Blob([blobBytes],{type:'application/zip'}));
+    const link=document.createElement('a');
+    link.href=url;link.download=`${activeJobNumber||'job'}-backup.zip`;link.click();
+    window.setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   async function execute(action:()=>Promise<void>) {
     setBusy(true);setError('');setNotice('');
@@ -357,7 +499,7 @@ export default function ConnectedApp() {
     <header className="portal-header no-print"><div><span className="eyebrow">THE QUOTE GUY PRESENTS</span><h1>FA-Quotes</h1><small>Fast Accurate Quotes — Quote Faster.</small></div>
       <div className="portal-header-actions"><span>{user.email}</span><button className="secondary" onClick={()=>void client.auth.signOut()}>Sign out</button></div>
     </header>
-    <div className="portal-toolbar no-print"><label>Business workspace<select aria-label="Business workspace" value={workspaceId} onChange={e=>setWorkspaceId(e.target.value)}><option value="">Select business</option>{workspaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+    <div className="portal-toolbar no-print"><label>Business workspace<select aria-label="Business workspace" disabled={busy} value={workspaceId} onChange={e=>setWorkspaceId(e.target.value)}><option value="">Select business</option>{workspaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
       <label>New business name<input value={workspaceName} onChange={e=>setWorkspaceName(e.target.value)} placeholder="My paving company" /></label><button className="secondary" disabled={busy} onClick={()=>void execute(createWorkspace)}>Create workspace</button>
     </div>
     {error && <p className="error portal-alert no-print" role="alert">{error}</p>}
@@ -370,6 +512,7 @@ export default function ConnectedApp() {
         <button className={tab==='suppliers'?'active':''} onClick={()=>setTab('suppliers')}>Suppliers ({suppliers.length})</button>
         <button className={tab==='business'?'active':''} onClick={()=>setTab('business')}>Business profile</button>
         <button className={tab==='history'?'active':''} onClick={()=>setTab('history')}>Approved history ({archive.length})</button>
+        {activeJobQuoteId && <button className={tab==='jobFolder'?'active':''} onClick={()=>setTab('jobFolder')}>Job folder</button>}
       </nav>
       {tab==='rates' && <section className="panel no-print"><h2>{selectedWorkspace?.name} — rates</h2><p className="muted">Each rate belongs to this business only. Review prices and GST before quoting.</p>
         <div className="table-wrap"><table><thead><tr><th>Item</th><th>Unit</th><th>Price</th><th></th></tr></thead><tbody>{rates.map(r=><tr key={r.id}><td>{r.label}</td><td>{r.unit}</td><td>{aud(r.unit_price_cents)} {r.tax_basis==='inclusive'?'incl':'ex'} GST</td><td><button className="secondary" onClick={()=>beginRateEdit(r)}>Edit</button></td></tr>)}</tbody></table></div>
@@ -420,6 +563,44 @@ export default function ConnectedApp() {
         {editingCustomerId && <button className="secondary" onClick={()=>{setEditingCustomerId('');setNewCustomerName('');setNewCustomerEmail('');setNewCustomerPhone('');setNewCustomerAddress('');}}>Cancel edit</button>}
       </section>}
       {tab==='history' && <section className="panel no-print"><h2>Approved customer quotes</h2>{archive.length===0?<p>No approved quotes yet.</p>:<div className="history-list">{archive.map((p,i)=><button key={p.quoteId+'-'+p.version+'-'+i} onClick={()=>{setViewing(p);setTab('quotes');}}><strong>{p.quoteNumber} · v{p.version}</strong><span>{p.customerName} — {aud(p.grossCents)}</span></button>)}</div>}</section>}
+      {tab==='jobFolder' && activeJobQuoteId && <section className="panel no-print job-folder">
+        <div className="panel-heading"><div><span className="eyebrow">PRIVATE BUSINESS RECORD</span>
+          <h2>{activeJobNumber} · {activeJobTitle}</h2></div>
+          <button className="secondary" disabled={busy||jobFolderLoading} onClick={()=>void execute(downloadJobBackup)}>Download job backup ZIP</button>
+        </div>
+        <p className="muted">Notes, site photos, receipts and documents are stored privately in this business workspace. Individual files are limited to 25 MB; ZIP backups include up to 100 MB total.</p>
+        <article className="job-memory">
+          <h3>Job notes</h3>
+          <label>What should be remembered about this job?
+            <textarea value={jobNote} maxLength={4000} rows={4} onChange={e=>setJobNote(e.target.value)}
+              placeholder="Site access, customer preferences, measurements, decisions or follow-up details…" />
+          </label>
+          <button className="primary" disabled={busy||!jobNote.trim()} onClick={()=>void execute(addJobNote)}>Save note</button>
+          {jobFolderLoading||!jobFolderReady?<p className="muted">{jobFolderLoading?'Loading job history…':'Job notes are unavailable until the folder loads.'}</p>:jobNotes.length===0?<p className="muted">No notes saved for this job yet.</p>:
+            <div className="job-note-list">{jobNotes.map(note=><article key={note.id}>
+              <time dateTime={note.created_at}>{new Date(note.created_at).toLocaleString('en-AU')}</time>
+              <p>{note.note}</p>
+            </article>)}</div>}
+        </article>
+        <article className="job-memory">
+          <h3>Photos, receipts and documents</h3>
+          <div className="job-upload">
+            <label>File type<select disabled={busy} value={attachmentCategory} onChange={e=>setAttachmentCategory(e.target.value as JobAttachment['category'])}>
+              <option value="photo">Site photo</option><option value="receipt">Receipt</option>
+              <option value="document">Document</option><option value="other">Other</option>
+            </select></label>
+            <label>Add files<input type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf"
+              disabled={busy} onChange={e=>{const files=Array.from(e.target.files??[]);e.target.value='';
+                if(files.length)void execute(()=>uploadJobFiles(files));}} /></label>
+          </div>
+          {jobFolderLoading||!jobFolderReady?<p className="muted">{jobFolderLoading?'Loading saved files…':'Job files are unavailable until the folder loads.'}</p>:jobAttachments.length===0?<p className="muted">No files saved for this job yet.</p>:
+            <div className="job-file-list">{jobAttachments.map(file=><article key={file.id}>
+              <div><strong>{file.file_name}</strong><span>{file.category} · {(file.size_bytes/1048576).toFixed(2)} MB · {new Date(file.created_at).toLocaleDateString('en-AU')}</span></div>
+              <div><button className="secondary" disabled={busy} onClick={()=>void execute(()=>downloadJobAttachment(file))}>Download</button>
+                <button className="text-button" disabled={busy} onClick={()=>{if(window.confirm(`Remove ${file.file_name} from this job?`))void execute(()=>removeJobAttachment(file));}}>Remove</button></div>
+            </article>)}</div>}
+        </article>
+      </section>}
       {tab==='quotes' && <><section className="panel no-print"><div className="panel-heading"><div><span className="eyebrow">PERSISTED WORKSPACE JOBS</span><h2>Saved drafts ({drafts.length})</h2></div></div>
         {drafts.length===0?<p className="muted">No saved drafts. Create one below and reopen it after signing in again.</p>:
           <div className="history-list">{drafts.map(d=><button key={d.revisionId} disabled={busy} onClick={()=>void execute(()=>resumeDraft(d))}>

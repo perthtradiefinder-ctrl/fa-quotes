@@ -4,12 +4,13 @@
 - React/TypeScript mobile-first contractor portal and separate unconnected demo mode.
 - Deterministic AUD cents/GST domain, validation tests and approved-only customer output.
 - Authenticated staging portal code: Supabase email-link sign-in, business profile, customer register, supplier directory, editable rate book, saved drafts, atomic quote detail/price edits, approval, revision cloning, approved history and print/save-PDF.
-- Staging-only SQL migrations 001–004: RLS, membership permissions, tenant-safe foreign keys, immutable approved revisions, customer reuse and edit-counter-based server-side approval/draft updates.
+- Per-job append-only notes, private photos/receipts/documents, removal/download controls and a manual ZIP export of job details, notes and attachments.
+- Staging-only SQL migrations 001–005: RLS, membership permissions, tenant-safe foreign keys, immutable approved revisions, customer reuse, job folders and edit-counter-based server-side approval/draft updates.
 - GitHub Actions npm install, TypeScript build and domain tests. Check the actual PR workflow status for the latest commit.
 
 ## Not yet verified externally
-1. **Dedicated staging Supabase:** create a new project; apply migrations 001–003 and test with two independent signed-in contractors.
-2. Audit RLS, SECURITY DEFINER routines, workspace roles and concurrent revision updates on real PostgreSQL. Explicitly test cross-tenant SELECT/INSERT/UPDATE/DELETE and cross-tenant FK inserts.
+1. **Dedicated staging Supabase:** create a new project; apply migrations 001–005 and test with two independent signed-in contractors.
+2. Audit RLS, Storage policies, SECURITY DEFINER routines, workspace roles and concurrent revision updates on real Supabase/PostgreSQL. Explicitly test cross-tenant SELECT/INSERT/UPDATE/DELETE, cross-tenant FK inserts, private signed downloads and job ZIP contents.
 3. Complete mobile Safari/Chromium UI tests, accessibility, email link sign-in and PDF layout tests.
 4. Build a downloadable, versioned **server-generated PDF** from approved_payload, apply custom company logo/ABN details and validate that no cost/margin fields leak. Browser Print/Save-as-PDF is currently the only export route.
 5. Build contractor/customer contact details, quote delivery with explicit consent, recipient actions, audit trail, idempotent follow-up reminders and failure handling. No real outbound messages are authorised yet.

@@ -159,6 +159,25 @@ select test.must_reject(
   format('update public.quote_lines set unit_price_cents=1 where revision_id=%L::uuid',:'ra'),
   'approved line price update denied');
 
+insert into public.job_notes(workspace_id,quote_id,author_id,note)
+values ('11111111-1111-4111-8111-111111111111',:'qa'::uuid,
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Customer prefers sandstone pavers.');
+insert into storage.objects(bucket_id,name)
+values ('job-files','11111111-1111-4111-8111-111111111111/'||:'qa'||'/photo-1.jpg');
+insert into public.job_attachments(
+  workspace_id,quote_id,uploaded_by,object_path,file_name,content_type,category,size_bytes
+) values (
+  '11111111-1111-4111-8111-111111111111',:'qa'::uuid,
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  '11111111-1111-4111-8111-111111111111/'||:'qa'||'/photo-1.jpg',
+  'site photo.jpg','image/jpeg','photo',1024
+);
+select test.ok(not (select public from storage.buckets where id='job-files'),
+  'job file bucket is private');
+select test.ok((select count(*)=1 from public.job_notes where quote_id=:'qa'::uuid)
+  and (select count(*)=1 from public.job_attachments where quote_id=:'qa'::uuid),
+  'workspace member can save a job note and attachment record');
+
 select (result->>'revisionId')::uuid as rb, (result->>'version')::int as vb
 from (select public.create_next_quote_revision(
   '11111111-1111-4111-8111-111111111111',:'qa'::uuid,:'ra'::uuid) result) s \gset
@@ -173,5 +192,18 @@ select test.ok((select count(*)=0 from public.quote_lines where revision_id=:'ra
   'tenant B cannot read approved line details');
 select test.ok((select count(*)=0 from public.quote_revisions where quote_id=:'qa'::uuid),
   'tenant B cannot read approved quote snapshots');
+select test.ok((select count(*)=0 from public.job_notes where quote_id=:'qa'::uuid)
+  and (select count(*)=0 from public.job_attachments where quote_id=:'qa'::uuid)
+  and (select count(*)=0 from storage.objects where bucket_id='job-files'),
+  'tenant B cannot read another contractor job folder or files');
+select test.must_reject(
+  format('insert into public.job_notes(workspace_id,quote_id,author_id,note) values (%L::uuid,%L::uuid,%L::uuid,%L)',
+    '11111111-1111-4111-8111-111111111111',:'qa',
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','Cross-tenant note'),
+  'tenant B cannot add notes to another contractor job');
+select test.must_reject(
+  format('insert into storage.objects(bucket_id,name) values (%L,%L)',
+    'job-files','11111111-1111-4111-8111-111111111111/'||:'qa'||'/intruder.jpg'),
+  'tenant B cannot upload into another contractor job folder');
 reset role;
 select 'FA-Quotes Day 1 SQL security suite: all assertions passed' as result;
