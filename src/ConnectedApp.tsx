@@ -5,6 +5,7 @@ import {aud, calculateQuote, type CalculatedLine, type PricingLine, type LineKin
 import {parseAudCents, parseQuantityMilli} from './domain/parse';
 import {buildJobBackup} from './domain/jobBackup';
 import './job-folder.css';
+import TradeTakeoff from './TradeTakeoff';
 type Workspace = {id:string; name:string; abn:string|null;contact_email:string|null;contact_phone:string|null;contact_address:string|null};
 type Customer = {id:string;name:string;email:string|null;phone:string|null;address:string|null};
 type Supplier = {id:string;name:string;website:string|null};
@@ -487,7 +488,7 @@ export default function ConnectedApp() {
     await refreshRatesAndArchive(workspaceId);setNotice('Contractor rate saved.');
   }
   if (checkingAuth) return <div className="auth-card">Checking your secure session…</div>;
-  if (!user) return <div className="portal-page"><div className="auth-card"><span className="eyebrow">THE QUOTE GUY PRESENTS</span><h1>FA-Quotes</h1><p>Fast Accurate Quotes — Quote Faster.</p><h2>Sign in to your contractor workspace</h2><p className="muted">A sign-in link is sent only when you request one. No customer messages are sent.</p>
+  if (!user) return <div className="portal-page"><div className="auth-card"><span className="eyebrow">THE QUOTE GUY PRESENTS</span><h1>Hava Chat</h1><p>Fast Accurate Quotes — Quote Faster.</p><h2>Sign in to your contractor workspace</h2><p className="muted">A sign-in link is sent only when you request one. No customer messages are sent.</p>
     <label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@business.com.au" /></label>
     <button disabled={busy || !email.includes('@')} className="primary" onClick={()=>void execute(async()=>{
       const {error:authError}=await client.auth.signInWithOtp({email,options:{emailRedirectTo:window.location.origin}});
@@ -621,6 +622,7 @@ export default function ConnectedApp() {
               <label>Job location<input value={jobAddress} disabled={!!approved} onChange={e=>{setJobAddress(e.target.value);setDirty(true);}} /></label>
             </div>
           </article>
+          <TradeTakeoff key={workspaceId+":"+(ticket?.revisionId??"new")} rates={rates.map(r=>({id:r.id,label:r.label,unit:r.unit,unitPriceCents:r.unit_price_cents,kind:r.kind,taxBasis:r.tax_basis}))} lines={lines} disabled={busy||!!approved} onAdd={line=>{if(!busy&&!approved){setLines(old=>[...old,line]);setDirty(true);}}}/>
           <article className="panel"><h2>Pricing and quantities</h2>{lines.map((line,i)=><div className="line-editor" key={line.id}>
             <div className="line-title"><strong>Line {i+1}</strong><button className="text-button" disabled={!!approved||lines.length===1} onClick={()=>{setLines(old=>old.filter(l=>l.id!==line.id));setDirty(true);}}>Remove</button></div>
             <label>Description<input value={line.label} disabled={!!approved} onChange={e=>updateLine(line.id,{label:e.target.value})}/></label>
