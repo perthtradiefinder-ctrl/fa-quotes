@@ -2,6 +2,7 @@ import {useMemo, useState} from 'react';
 import {approveRevision, aud, calculateQuote, customerQuote, nextDraftRevision, type PricingLine, type QuoteRevision} from './domain/quote';
 import {parseAudCents, parseQuantityMilli} from './domain/parse';
 import {rateBook, sampleSuppliers} from './seed';
+import TradeTakeoff from './TradeTakeoff';
 type Screen = 'overview' | 'quotes' | 'catalogue';
 type QuoteHeader = {businessName: string; customerName: string; siteAddress: string; projectName: string};
 type ApprovedSnapshot = {revision: QuoteRevision; header: QuoteHeader};
@@ -67,7 +68,7 @@ export default function App() {
     <div className="layout">
       <aside className="sidebar no-print">
         <div className="brand-mark">FA<span>•</span></div>
-        <div className="brand-copy"><strong>FA-Quotes</strong><small>THE QUOTE GUY PRESENTS</small></div>
+        <div className="brand-copy"><strong>Hava Chat</strong><small>THE QUOTE GUY PRESENTS</small></div>
         <nav aria-label="Primary navigation">
           {([['overview','Dashboard'],['quotes','Quote builder'],['catalogue','Rate book & suppliers']] as const).map(([key,label]) =>
             <button key={key} className={screen === key ? 'nav active' : 'nav'} onClick={() => setScreen(key)}>{label}</button>)}
@@ -80,9 +81,9 @@ export default function App() {
           <div className="preview-tag">DEMO · NOT CONNECTED</div>
         </header>
         {screen === 'overview' && <section className="dashboard no-print">
-          <div className="intro"><span className="eyebrow">THE QUOTE GUY PRESENTS</span><h2>Fast Accurate Quotes.</h2><p>Price paving jobs, control approvals and produce customer-safe quotes from one place.</p><button className="primary" onClick={() => setScreen('quotes')}>Create a quote →</button></div>
+          <div className="intro"><span className="eyebrow">THE QUOTE GUY PRESENTS</span><h2>Hava Chat.</h2><p>Price paving and concreting jobs, control approvals and produce customer-safe quotes from one place.</p><button className="primary" onClick={() => setScreen('quotes')}>Create a quote →</button></div>
           <div className="stats"><article><small>Demo workspace</small><strong>1</strong><span>Contractor business</span></article><article><small>Current quote</small><strong>{revision.status === 'draft' ? 'Draft' : 'Approved'}</strong><span>Version {revision.version}</span></article><article><small>Rate book</small><strong>{rateBook.length}</strong><span>Sample price items</span></article></div>
-          <article className="panel"><h3>First-build workflow</h3><p>1. Select your paving rates. 2. Enter measured quantities. 3. Check GST-inclusive totals. 4. Approve the revision. 5. Print or save the approved quote as PDF.</p><p className="muted">This preview uses temporary sample data only. Nothing is sent to customers or saved to a production database.</p></article>
+          <article className="panel"><h3>First-build workflow</h3><p>1. Select your trade and rates. 2. Enter measured quantities. 3. Check GST-inclusive totals. 4. Approve the revision. 5. Print or save the approved quote as PDF.</p><p className="muted">This preview uses temporary sample data only. Nothing is sent to customers or saved to a production database.</p></article>
         </section>}
         {screen === 'catalogue' && <section className="panel no-print"><span className="eyebrow">SAMPLE DATA ONLY</span><h2>Contractor rate book</h2><p className="muted">Illustrative prices are not supplier quotations or verified market prices.</p>
           <div className="table-wrap"><table><thead><tr><th>Item</th><th>Unit</th><th>Price incl GST</th><th>Source</th></tr></thead><tbody>{rateBook.map(r =>
@@ -95,6 +96,7 @@ export default function App() {
             <div className="panel"><div className="panel-heading"><div><span className="eyebrow">QUOTE FQ-0001</span><h2>Quote details</h2></div><span className={isLocked ? 'state approved' : 'state draft'}>{isLocked ? 'Approved' : 'Draft'} v{revision.version}</span></div>
               <div className="field-grid"><label>Contractor business<input value={businessName} disabled={isLocked} onChange={e => setBusinessName(e.target.value)} /></label><label>Customer<input value={customerName} disabled={isLocked} onChange={e => setCustomerName(e.target.value)} /></label><label>Project<input value={projectName} disabled={isLocked} onChange={e => setProjectName(e.target.value)} /></label><label>Site suburb/address<input value={siteAddress} disabled={isLocked} onChange={e => setSiteAddress(e.target.value)} /></label></div>
             </div>
+            <TradeTakeoff key={revision.id} rates={rateBook} lines={revision.lines} disabled={isLocked} onAdd={line=>{if(!isLocked){setRevision(r=>({...r,lines:[...r.lines,line]}));setIssue('');}}}/>
             <div className="panel"><div className="panel-heading"><div><span className="eyebrow">PRICING ENGINE</span><h2>Scope and quantities</h2></div></div>
               {revision.lines.map((line, i) => <div className="line-editor" key={line.id}>
                 <div className="line-title"><strong>Item {i + 1}</strong><button className="text-button" disabled={isLocked || revision.lines.length < 2} onClick={() => setRevision(r => ({...r, lines: r.lines.filter(l => l.id !== line.id)}))}>Remove</button></div>
