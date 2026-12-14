@@ -13,7 +13,11 @@ export const rateBook: RateBookItem[] = [
   {id: 'r2', label: 'Paving installation labour', unit: 'm²', unitPriceCents: 4500, kind: 'installation', taxBasis: 'inclusive', supplier: 'In-house'},
   {id: 'r3', label: 'Site preparation and compaction', unit: 'm²', unitPriceCents: 2500, kind: 'preparation', taxBasis: 'inclusive', supplier: 'In-house'},
   {id: 'r4', label: 'Remove existing paving', unit: 'm²', unitPriceCents: 3500, kind: 'preparation', taxBasis: 'inclusive', supplier: 'In-house'},
-  {id: 'r5', label: 'Limestone border', unit: 'linear m', unitPriceCents: 3000, kind: 'supply', taxBasis: 'inclusive', supplier: 'Sample supplier B'}
+  {id: 'r5', label: 'Limestone border', unit: 'linear m', unitPriceCents: 3000, kind: 'supply', taxBasis: 'inclusive', supplier: 'Sample supplier B'},
+  {id:'r6',label:'Illustrative concrete supply',unit:'m³',unitPriceCents:25000,kind:'supply',taxBasis:'inclusive',supplier:'Demo only — unverified'},
+  {id:'r7',label:'Illustrative concrete placement',unit:'m²',unitPriceCents:5000,kind:'installation',taxBasis:'inclusive',supplier:'Demo only — unverified'},
+  {id:'r8',label:'Illustrative bedding sand',unit:'m³',unitPriceCents:8000,kind:'supply',taxBasis:'inclusive',supplier:'Demo only — unverified'},
+  {id:'r9',label:'Illustrative border paver supply',unit:'m²',unitPriceCents:4500,kind:'supply',taxBasis:'inclusive',supplier:'Demo only — unverified'}
 ];
 export const sampleSuppliers = [
   {name: 'Sample supplier A', category: 'Pavers and blocks', products: 1},
