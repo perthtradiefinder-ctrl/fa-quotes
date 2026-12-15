@@ -53,3 +53,11 @@ test('margin target rounds sale up and fixed-price line matches existing GST eng
  assert.equal(payload.grossCents,r.grossCents);
  for(const field of ['labourCents','totalCostCents','profitCents','marginPercent','overheadCents'])assert.ok(!JSON.stringify(payload).includes(field));
 });
+test('materials at cost: markup applies only to remaining job costs',()=>{
+ const r=calculateJobCost({...sample,materialsAtCost:true});
+ assert.equal(r.netCents,345600);assert.equal(r.grossCents,380160);
+ assert.equal(r.profitCents,32600);
+});
+test('material pass-through is not confused with whole-job margin target',()=>{
+ assert.throws(()=>calculateJobCost({...sample,materialsAtCost:true,profitMode:'margin'}));
+});
