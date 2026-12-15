@@ -23,3 +23,16 @@ Mesh test assumptions: 6000 × 2400 mm sheets, 300 mm overlap, no offcut reuse: 
 - Trial with real contractor-reviewed job estimates before launch. No live customer communication, production changes, integrations, charges or deployments authorised.
 
 No production changes were made. This checkpoint belongs to build/hava-chat-phase-2, not main or trade-quote-bot.
+
+## Development continuation — cost-based pricing
+Implemented `src/domain/jobCost.ts` and `src/JobCosting.tsx`, wired into both demo and connected quote builders. Tasks use crew area/day or explicit elapsed hours, rounded per task; durations are sequential. Equipment supports hourly/day/fixed quantity and delivery. Overheads are fixed plus prorated or whole crew days. Profit uses markup on cost or target margin on sale. Optional materials-at-cost setting applies only to markup mode. No founder rates are imposed on contractor accounts.
+
+The estimator accepts manually verified ex-GST direct costs; rate-book sales prices are NOT treated as costs. The reviewed fixed-price line replaces the draft's existing lines only after confirmation. Approved versions are not edited. The cost breakdown is transient and is not saved or exported; this is not yet an integrated cost catalogue or persisted job costing system. GST remains 10%. No automatic customer communication.
+
+Local verification: Node 22.16.0, 24/24 tests passed (15 takeoff and 9 job cost); strict TypeScript domain check passed. Local source and tests matched committed Git blob hashes:
+- jobCost.ts: eba732f58e3fdb3eeefc6c51d94de1fba75f59f5
+- jobCost.test.ts: 7a66a68d7455faace336fc9125c87d90acacbcc5
+- quote.ts: 7f61dde8904ab728410466e443d6687066210a6e
+- takeoff and tests: hashes in earlier checkpoint above.
+
+Full React/Vite build, browser tests, connected database and two-tenant tests are still outstanding. Next: contractor-specific cost catalogue, direct takeoff-to-cost conversion, save internal costing snapshots and scope review, prevent stale or duplicate lines, complete geometry and remaining trade tasks. No production deployment, accounting integration, paid services or changes to trade-quote-bot.
