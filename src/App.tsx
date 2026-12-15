@@ -3,6 +3,7 @@ import {approveRevision, aud, calculateQuote, customerQuote, nextDraftRevision, 
 import {parseAudCents, parseQuantityMilli} from './domain/parse';
 import {rateBook, sampleSuppliers} from './seed';
 import TradeTakeoff from './TradeTakeoff';
+import JobCosting from './JobCosting';
 type Screen = 'overview' | 'quotes' | 'catalogue';
 type QuoteHeader = {businessName: string; customerName: string; siteAddress: string; projectName: string};
 type ApprovedSnapshot = {revision: QuoteRevision; header: QuoteHeader};
@@ -97,6 +98,7 @@ export default function App() {
               <div className="field-grid"><label>Contractor business<input value={businessName} disabled={isLocked} onChange={e => setBusinessName(e.target.value)} /></label><label>Customer<input value={customerName} disabled={isLocked} onChange={e => setCustomerName(e.target.value)} /></label><label>Project<input value={projectName} disabled={isLocked} onChange={e => setProjectName(e.target.value)} /></label><label>Site suburb/address<input value={siteAddress} disabled={isLocked} onChange={e => setSiteAddress(e.target.value)} /></label></div>
             </div>
             <TradeTakeoff key={revision.id} rates={rateBook} lines={revision.lines} disabled={isLocked} onAdd={line=>{if(!isLocked){setRevision(r=>({...r,lines:[...r.lines,line]}));setIssue('');}}}/>
+            <JobCosting key={revision.id} lines={revision.lines} disabled={isLocked} onReplace={line=>{if(!isLocked){setRevision(r=>({...r,lines:[line]}));setIssue('');}}}/>
             <div className="panel"><div className="panel-heading"><div><span className="eyebrow">PRICING ENGINE</span><h2>Scope and quantities</h2></div></div>
               {revision.lines.map((line, i) => <div className="line-editor" key={line.id}>
                 <div className="line-title"><strong>Item {i + 1}</strong><button className="text-button" disabled={isLocked} onClick={() => setRevision(r => ({...r, lines: r.lines.filter(l => l.id !== line.id)}))}>Remove</button></div>
