@@ -3,12 +3,12 @@ import {paving,concrete,preparation,meshTakeoff,type Quantity} from './domain/ta
 import {aud, type PricingLine} from './domain/quote';
 
 type Rate={id:string;label:string;unit:string;unitPriceCents:number;kind:PricingLine['kind'];taxBasis:PricingLine['taxBasis']};
-type Props={rates:Rate[];lines:PricingLine[];onAdd:(line:PricingLine)=>void;disabled?:boolean};
+type Props={rates:Rate[];lines:PricingLine[];onAdd:(line:PricingLine)=>void;onQuantities?:(rows:Quantity[])=>void;disabled?:boolean};
 const defaults={area:'',border:'0',mainWaste:'5',borderWaste:'5',mainPack:'',borderPack:'',bedding:'0',factor:'1',sandStep:'',concreteWaste:'5',concreteStep:'',zones:'',excavation:'0',base:'0',baseFactor:'1',disposalFactor:'1',prepStep:'',haunchLength:'0',haunchWidth:'100',haunchDepth:'100',meshZones:'',sheetLength:'',sheetWidth:'',overlap:'300',meshWaste:'0'};
 type Field=keyof typeof defaults;
 const n=(v:string,label:string)=>{if(!v.trim())throw new Error('Enter '+label);const value=Number(v);if(!Number.isFinite(value))throw new Error('Invalid '+label);return value;};
 const fmt=(v:number)=>v.toLocaleString('en-AU',{maximumFractionDigits:7});
-export default function TradeTakeoff({rates,lines,onAdd,disabled=false}:Props) {
+export default function TradeTakeoff({rates,lines,onAdd,onQuantities,disabled=false}:Props) {
  const [trade,setTrade]=useState<'paving'|'concrete'>('paving');
  const [fields,setFields]=useState(defaults);
  const [rows,setRows]=useState<Quantity[]>([]);
@@ -16,7 +16,7 @@ export default function TradeTakeoff({rates,lines,onAdd,disabled=false}:Props) {
  const [issue,setIssue]=useState('');
  const [confirmed,setConfirmed]=useState(false);
  const [meshSummary,setMeshSummary]=useState('');
- const invalidate=()=>{setRows([]);setChoices({});setIssue('');setConfirmed(false);setMeshSummary('');};
+ const invalidate=()=>{onQuantities?.([]);setRows([]);setChoices({});setIssue('');setConfirmed(false);setMeshSummary('');};
  const change=(k:Field,v:string)=>{setFields(old=>({...old,[k]:v}));invalidate();};
  const field=(k:Field,label:string,step='0.01')=><label>{label}<input type="number" step={step} min="0" value={fields[k]} disabled={disabled} onChange={e=>change(k,e.target.value)}/></label>;
  const value=(k:Field)=>n(fields[k],k);
@@ -41,7 +41,7 @@ export default function TradeTakeoff({rates,lines,onAdd,disabled=false}:Props) {
    const excavationMm=value('excavation'),baseMm=value('base'),haunchLengthM=trade==='paving'?value('haunchLength'):0;
    if([excavationMm,baseMm,haunchLengthM].some(v=>v<0))throw new Error('Preparation depths and lengths cannot be negative');
    if(excavationMm>0||baseMm>0||haunchLengthM>0)result.push(...preparation({areaM2:totalArea,excavationMm,baseMm,baseFactor:baseMm>0?value('baseFactor'):1,disposalFactor:excavationMm>0?value('disposalFactor'):1,incrementM3:value('prepStep'),haunchLengthM,haunchWidthMm:haunchLengthM>0?value('haunchWidth'):0,haunchDepthMm:haunchLengthM>0?value('haunchDepth'):0}));
-   setRows(result);
+   setRows(result);onQuantities?.(result);
   } catch(e){setMeshSummary('');setIssue(e instanceof Error?e.message:String(e));}
  }
  const suitable=(row:Quantity)=>rates.filter(r=>r.unit.trim()===row.unit && r.kind===(['Paving installation','Concrete placement','Haunching labour'].includes(row.label)?'installation':['Excavation','Loose spoil disposal','Base preparation'].includes(row.label)?'preparation':'supply') && Number.isSafeInteger(r.unitPriceCents)&&r.unitPriceCents>0);
