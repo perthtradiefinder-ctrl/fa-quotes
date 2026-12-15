@@ -17,6 +17,7 @@ export default function JobCosting({lines,disabled=false,onReplace}:Props){
  const [fields,setFields]=useState({materials:'',other:'0',dayHours:'8',increment:'0.25',overhead:'0',fixed:'0',profit:'',scope:''});
  const [mode,setMode]=useState<'markup'|'margin'>('markup');
  const [wholeDays,setWholeDays]=useState(false);
+ const [materialsAtCost,setMaterialsAtCost]=useState(false);
  const [confirmed,setConfirmed]=useState(false);
  const [attempted,setAttempted]=useState(false);
  const invalidate=()=>{setConfirmed(false);setAttempted(false);};
@@ -38,7 +39,7 @@ export default function JobCosting({lines,disabled=false,onReplace}:Props){
      if(!e.name.trim())throw new Error('Name each equipment item');
      return {quantityMilli:e.unit==='fixed'?1000:parseQuantityMilli(e.quantity),rateCents:parseAudCents(e.rate),deliveryCents:parseAudCents(e.delivery)};
     }),
-    materialsCents:parseAudCents(fields.materials),otherCents:parseAudCents(fields.other),dayHoursMilli:parseQuantityMilli(fields.dayHours),hourIncrementMilli:parseQuantityMilli(fields.increment),overheadDayCents:parseAudCents(fields.overhead),fixedOverheadCents:parseAudCents(fields.fixed),wholeOverheadDays:wholeDays,profitMode:mode,profitBp:bp(fields.profit)
+    materialsCents:parseAudCents(fields.materials),otherCents:parseAudCents(fields.other),dayHoursMilli:parseQuantityMilli(fields.dayHours),hourIncrementMilli:parseQuantityMilli(fields.increment),overheadDayCents:parseAudCents(fields.overhead),fixedOverheadCents:parseAudCents(fields.fixed),wholeOverheadDays:wholeDays,profitMode:mode,profitBp:bp(fields.profit),materialsAtCost:mode==='markup'&&materialsAtCost
    };
    result=calculateJobCost(x);
   }catch(e){issue=e instanceof Error?e.message:String(e);}
@@ -73,6 +74,7 @@ export default function JobCosting({lines,disabled=false,onReplace}:Props){
    <h3>Overheads and profit</h3><div className="field-grid">{field('overhead','Overhead cost per working day')}{field('fixed','Additional fixed overhead')}{field('profit','Target '+mode+' (%)')}</div>
    <label><input type="checkbox" checked={wholeDays} disabled={disabled} onChange={e=>{setWholeDays(e.target.checked);invalidate();}}/> Recover overhead for whole working days (otherwise prorated)</label>
    <label>Profit calculation<select value={mode} disabled={disabled} onChange={e=>{setMode(e.target.value as typeof mode);invalidate();}}><option value="markup">Markup on total cost</option><option value="margin">Margin on selling price</option></select></label>
+   {mode==='markup'&&<label><input type="checkbox" checked={materialsAtCost} disabled={disabled} onChange={e=>{setMaterialsAtCost(e.target.checked);invalidate();}}/> Pass materials through at cost; apply markup only to other job costs</label>}
    <button type="button" className="secondary" disabled={disabled} onClick={()=>{setAttempted(true);setConfirmed(false);}}>Calculate job price</button>
    {issue&&<p className="error" role="alert">{issue}</p>}
    {result&&<><div className="paper-totals"><div><span>Crew time (sequential)</span><strong>{result.hoursMilli/1000} h / {result.crewDays.toFixed(2)} days</strong></div><div><span>Labour cost</span><strong>{aud(result.labourCents)}</strong></div><div><span>Equipment cost</span><strong>{aud(result.equipmentCents)}</strong></div><div><span>Overheads</span><strong>{aud(result.overheadCents)}</strong></div><div><span>Total job cost</span><strong>{aud(result.totalCostCents)}</strong></div><div><span>Estimated profit before tax</span><strong>{aud(result.profitCents)} ({result.marginPercent.toFixed(2)}% margin)</strong></div><div><span>Sell price ex GST</span><strong>{aud(result.netCents)}</strong></div><div><span>GST (10%)</span><strong>{aud(result.gstCents)}</strong></div><div className="total"><span>Customer price incl GST</span><strong>{aud(result.grossCents)}</strong></div></div>
