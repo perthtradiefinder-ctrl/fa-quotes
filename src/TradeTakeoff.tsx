@@ -39,6 +39,7 @@ export default function TradeTakeoff({rates,lines,onAdd,disabled=false}:Props) {
     }
    }
    const excavationMm=value('excavation'),baseMm=value('base'),haunchLengthM=trade==='paving'?value('haunchLength'):0;
+   if([excavationMm,baseMm,haunchLengthM].some(v=>v<0))throw new Error('Preparation depths and lengths cannot be negative');
    if(excavationMm>0||baseMm>0||haunchLengthM>0)result.push(...preparation({areaM2:totalArea,excavationMm,baseMm,baseFactor:baseMm>0?value('baseFactor'):1,disposalFactor:excavationMm>0?value('disposalFactor'):1,incrementM3:value('prepStep'),haunchLengthM,haunchWidthMm:haunchLengthM>0?value('haunchWidth'):0,haunchDepthMm:haunchLengthM>0?value('haunchDepth'):0}));
    setRows(result);
   } catch(e){setMeshSummary('');setIssue(e instanceof Error?e.message:String(e));}
@@ -46,9 +47,12 @@ export default function TradeTakeoff({rates,lines,onAdd,disabled=false}:Props) {
  const suitable=(row:Quantity)=>rates.filter(r=>r.unit.trim()===row.unit && r.kind===(['Paving installation','Concrete placement','Haunching labour'].includes(row.label)?'installation':['Excavation','Loose spoil disposal','Base preparation'].includes(row.label)?'preparation':'supply') && Number.isSafeInteger(r.unitPriceCents)&&r.unitPriceCents>0);
  const prefix=(row:Quantity)=>'Takeoff: '+row.label+' — ';
  const exists=(row:Quantity)=>lines.some(l=>l.label.startsWith(prefix(row)));
+ const selectedRate=(row:Quantity,i:number)=>suitable(row).find(r=>r.id===choices[i]);
+ const outstanding=rows.map((row,i)=>({row,i})).filter(({row})=>!exists(row));
+ const ready=confirmed&&outstanding.length>0&&outstanding.every(({row,i})=>!!selectedRate(row,i));
  function add(row:Quantity,i:number){
   if(disabled||!confirmed||exists(row))return;
-  const rate=suitable(row).find(r=>r.id===choices[i]);if(!rate)return;
+  const rate=selectedRate(row,i);if(!rate)return;
   onAdd({id:crypto.randomUUID(),label:prefix(row)+rate.label+' ('+row.unit+')',kind:rate.kind,quantityMilli:Math.round(row.order*1000),unitPriceCents:rate.unitPriceCents,taxBasis:rate.taxBasis});
  }
  return <section className="panel no-print"><h2>Hava Chat · Trade takeoff</h2>
@@ -60,9 +64,10 @@ export default function TradeTakeoff({rates,lines,onAdd,disabled=false}:Props) {
   {issue&&<p className="error" role="alert">{issue}</p>}
   {rows.length>0&&<>{meshSummary&&<p>{meshSummary}</p>}<label><input type="checkbox" checked={confirmed} disabled={disabled} onChange={e=>setConfirmed(e.target.checked)}/> I checked measured areas, depth, waste, supplier increments and rate units.</label>
   <p className="muted">Add each material or labour line using a positive, matching-unit rate from your rate book. Existing takeoff lines are not overwritten; remove obsolete lines manually. Review all scope before approval, including access, demolition, drainage, cutting, formwork, chairs, joints, pumps, equipment, overheads and any remaining labour. Do not double-charge items included in another rate.</p>
+  <button type="button" className="primary" disabled={disabled||!ready} onClick={()=>{if(ready&&!disabled)outstanding.forEach(({row,i})=>add(row,i));}}>Add all reviewed takeoff lines</button>
   {rows.map((row,i)=><div className="line-editor" key={row.label}><strong>{row.label}</strong><p>Net {fmt(row.net)} {row.unit} · Order / quote quantity {fmt(row.order)} {row.unit}</p>
    <label>Rate<select disabled={disabled||exists(row)} value={choices[i]??''} onChange={e=>setChoices(old=>({...old,[i]:e.target.value}))}><option value="">Choose matching rate</option>{suitable(row).map(r=><option value={r.id} key={r.id}>{r.label} · {aud(r.unitPriceCents)} / {r.unit}</option>)}</select></label>
    {!suitable(row).length&&<p className="muted">No matching positive rate. Create one in your rate book before adding.</p>}
-   <button type="button" className="secondary" disabled={disabled||!confirmed||exists(row)||!choices[i]} onClick={()=>add(row,i)}>{exists(row)?'Already in draft':'Add priced line'}</button></div>)}</>}
+   <button type="button" className="secondary" disabled={disabled||!confirmed||exists(row)||!selectedRate(row,i)} onClick={()=>add(row,i)}>{exists(row)?'Already in draft':'Add priced line'}</button></div>)}</>}
  </section>;
 }
