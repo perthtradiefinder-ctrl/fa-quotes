@@ -13,14 +13,14 @@ const newLine = (rateId: string): PricingLine => {
 };
 const initialRevision = (): QuoteRevision => ({
   id: crypto.randomUUID(), workspaceId: 'demo-workspace', quoteId: 'FQ-0001',
-  version: 1, status: 'draft', lines: [newLine('r1'), newLine('r2')]
+  version: 1, status: 'draft', lines: []
 });
 export default function App() {
   const [screen, setScreen] = useState<Screen>('overview');
-  const [businessName, setBusinessName] = useState('Demo Paving Co.');
+  const [businessName, setBusinessName] = useState('Demo Contractor Co.');
   const [customerName, setCustomerName] = useState('Example customer');
   const [siteAddress, setSiteAddress] = useState('Perth WA');
-  const [projectName, setProjectName] = useState('Residential paving installation');
+  const [projectName, setProjectName] = useState('Residential hardscape installation');
   const [revision, setRevision] = useState<QuoteRevision>(initialRevision);
   const [approved, setApproved] = useState<ApprovedSnapshot[]>([]);
   const [issue, setIssue] = useState('');
@@ -99,7 +99,7 @@ export default function App() {
             <TradeTakeoff key={revision.id} rates={rateBook} lines={revision.lines} disabled={isLocked} onAdd={line=>{if(!isLocked){setRevision(r=>({...r,lines:[...r.lines,line]}));setIssue('');}}}/>
             <div className="panel"><div className="panel-heading"><div><span className="eyebrow">PRICING ENGINE</span><h2>Scope and quantities</h2></div></div>
               {revision.lines.map((line, i) => <div className="line-editor" key={line.id}>
-                <div className="line-title"><strong>Item {i + 1}</strong><button className="text-button" disabled={isLocked || revision.lines.length < 2} onClick={() => setRevision(r => ({...r, lines: r.lines.filter(l => l.id !== line.id)}))}>Remove</button></div>
+                <div className="line-title"><strong>Item {i + 1}</strong><button className="text-button" disabled={isLocked} onClick={() => setRevision(r => ({...r, lines: r.lines.filter(l => l.id !== line.id)}))}>Remove</button></div>
                 <label>Description<input aria-label="Line description" value={line.label} disabled={isLocked} onChange={e => changeLine(line.id, {label:e.target.value})} /></label>
                 <div className="line-fields"><label>Quantity<input aria-label="Quantity" type="number" min="0.001" step="0.001" disabled={isLocked} value={line.quantityMilli / 1000} onChange={e => editNumeric(line.id, 'quantityMilli', e.target.value)} /></label>
                   <label>Unit price (AUD)<input aria-label="Unit price in AUD" type="number" min="0" step="0.01" disabled={isLocked} value={(line.unitPriceCents / 100).toFixed(2)} onChange={e => editNumeric(line.id, 'unitPriceCents', e.target.value)} /></label>
