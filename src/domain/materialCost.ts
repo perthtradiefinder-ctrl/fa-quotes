@@ -12,7 +12,7 @@ export function validateCatalogue(value:unknown):PurchaseRate[]{
  if(!Array.isArray(value)||value.length>500)throw new Error('Catalogue must contain at most 500 rates');
  const seen=new Set<string>();
  return value.map((x:PurchaseRate)=>{
-  if(!x||typeof x!=='object'||typeof x.id!=='string'||!x.id.trim()||x.id.length>100||seen.has(x.id))throw new Error('Invalid or duplicate rate ID');
+  if(!x||typeof x!=='object'||typeof x.id!=='string'||!x.id.trim()||x.id==='customer-supplied'||x.id.length>100||seen.has(x.id))throw new Error('Invalid or duplicate rate ID');
   seen.add(x.id);
   if(typeof x.material!=='string'||!SUPPLY.has(x.material)||!['m²','m³','each','linear m'].includes(x.unit))throw new Error('Invalid material or unit');
   if(typeof x.supplier!=='string'||!x.supplier.trim()||x.supplier.length>160)throw new Error('Enter supplier or product name');
