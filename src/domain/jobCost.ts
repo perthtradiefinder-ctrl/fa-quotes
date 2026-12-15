@@ -7,7 +7,7 @@ export type EquipmentCost = {quantityMilli:number; rateCents:number; deliveryCen
 export type JobCostInput = {
   tasks:LabourTask[]; equipment:EquipmentCost[]; materialsCents:number; otherCents:number;
   dayHoursMilli:number; overheadDayCents:number; fixedOverheadCents:number; wholeOverheadDays:boolean;
-  hourIncrementMilli:number; profitMode:'markup'|'margin'; profitBp:number;
+  hourIncrementMilli:number; profitMode:'markup'|'margin'; profitBp:number; materialsAtCost?:boolean;
 };
 const CAP=1000000000000n;
 function integer(n:number,label:string,min=0,max=1000000000000):bigint{
@@ -44,7 +44,9 @@ export function calculateJobCost(x:JobCostInput){
  if(cost===0n)throw new Error('Enter at least one positive job cost');
  if(x.profitMode!=='markup'&&x.profitMode!=='margin')throw new Error('Invalid profit method');
  const bp=integer(x.profitBp,'Profit percentage',0,x.profitMode==='margin'?9999:100000);
- const sale=x.profitMode==='margin'?ceil(cost*10000n,10000n-bp):ceil(cost*(10000n+bp),10000n);
+ if(x.materialsAtCost&&x.profitMode!=='markup')throw new Error('Material pass-through requires markup mode');
+ const markupBase=x.materialsAtCost?cost-materials:cost;
+ const sale=x.profitMode==='margin'?ceil(cost*10000n,10000n-bp):cost+ceil(markupBase*bp,10000n);
  const gst=round(sale,10n);
  return {taskResults,equipmentResults,hoursMilli:safe(time),crewDays:Number(time)/Number(day),
   labourCents:safe(labour),equipmentCents:safe(equipment),directCents:safe(direct),overheadCents:safe(overhead),
