@@ -97,8 +97,8 @@ export default function App() {
             <div className="panel"><div className="panel-heading"><div><span className="eyebrow">QUOTE FQ-0001</span><h2>Quote details</h2></div><span className={isLocked ? 'state approved' : 'state draft'}>{isLocked ? 'Approved' : 'Draft'} v{revision.version}</span></div>
               <div className="field-grid"><label>Contractor business<input value={businessName} disabled={isLocked} onChange={e => setBusinessName(e.target.value)} /></label><label>Customer<input value={customerName} disabled={isLocked} onChange={e => setCustomerName(e.target.value)} /></label><label>Project<input value={projectName} disabled={isLocked} onChange={e => setProjectName(e.target.value)} /></label><label>Site suburb/address<input value={siteAddress} disabled={isLocked} onChange={e => setSiteAddress(e.target.value)} /></label></div>
             </div>
-            <TradeTakeoff key={revision.id} rates={rateBook} lines={revision.lines} disabled={isLocked} onAdd={line=>{if(!isLocked){setRevision(r=>({...r,lines:[...r.lines,line]}));setIssue('');}}}/>
-            <JobCosting key={revision.id} lines={revision.lines} disabled={isLocked} onReplace={line=>{if(!isLocked){setRevision(r=>({...r,lines:[line]}));setIssue('');}}}/>
+            <TradeTakeoff key={'takeoff:'+revision.id} rates={rateBook} lines={revision.lines} disabled={isLocked} onAdd={line=>{if(!isLocked){setRevision(r=>({...r,lines:[...r.lines,line]}));setIssue('');}}}/>
+            <JobCosting key={'cost:'+revision.id} lines={revision.lines} disabled={isLocked} onReplace={line=>{if(!isLocked){setRevision(r=>({...r,lines:[line]}));setIssue('');}}}/>
             <div className="panel"><div className="panel-heading"><div><span className="eyebrow">PRICING ENGINE</span><h2>Scope and quantities</h2></div></div>
               {revision.lines.map((line, i) => <div className="line-editor" key={line.id}>
                 <div className="line-title"><strong>Item {i + 1}</strong><button className="text-button" disabled={isLocked} onClick={() => setRevision(r => ({...r, lines: r.lines.filter(l => l.id !== line.id)}))}>Remove</button></div>
