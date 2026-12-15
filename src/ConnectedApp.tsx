@@ -68,6 +68,7 @@ export default function ConnectedApp() {
   const [projectTitle,setProjectTitle] = useState('Residential paving');
   const [jobAddress,setJobAddress] = useState('');
   const [lines,setLines] = useState<PricingLine[]>([newLine()]);
+  const [draftSession,setDraftSession] = useState(0);
   const [ticket,setTicket] = useState<DraftTicket|null>(null);
   const [dirty,setDirty] = useState(false);
   const [approved,setApproved] = useState<ApprovedPayload|null>(null);
@@ -109,7 +110,7 @@ export default function ConnectedApp() {
     setEditingRateId('');setEditingCustomerId('');setEditingSupplierId('');
     setRateLabel('');setSupplierName('');setSupplierWebsite('');
     setNewCustomerName('');setNewCustomerEmail('');setNewCustomerPhone('');setNewCustomerAddress('');
-    setTicket(null);setApproved(null);setViewing(null);setLines([newLine()]);setDirty(false);
+    setDraftSession(s=>s+1);setTicket(null);setApproved(null);setViewing(null);setLines([newLine()]);setDirty(false);
     setCustomerName('');setCustomerEmail('');setCustomerPhone('');setCustomerAddress('');
     setExistingCustomerId('');setProjectTitle('Residential paving');setJobAddress('');
     setError('');setNotice('');
@@ -314,7 +315,7 @@ export default function ConnectedApp() {
       unitPriceCents:l.unitPriceCents,taxBasis:l.taxBasis}));
   }
   function newQuote() {
-    setTicket(null);setApproved(null);setViewing(null);setLines([newLine()]);setDirty(false);
+    setDraftSession(s=>s+1);setTicket(null);setApproved(null);setViewing(null);setLines([newLine()]);setDirty(false);
     setCustomerName('');setCustomerEmail('');setCustomerPhone('');setCustomerAddress('');setExistingCustomerId('');
     setProjectTitle('Residential paving');setJobAddress('');setTab('quotes');
   }
@@ -623,8 +624,8 @@ export default function ConnectedApp() {
               <label>Job location<input value={jobAddress} disabled={!!approved} onChange={e=>{setJobAddress(e.target.value);setDirty(true);}} /></label>
             </div>
           </article>
-          <TradeTakeoff key={workspaceId+":"+(ticket?.revisionId??"new")} rates={rates.map(r=>({id:r.id,label:r.label,unit:r.unit,unitPriceCents:r.unit_price_cents,kind:r.kind,taxBasis:r.tax_basis}))} lines={lines} disabled={busy||!!approved} onAdd={line=>{if(!busy&&!approved){setLines(old=>[...old,line]);setDirty(true);}}}/>
-          <JobCosting key={workspaceId+":"+(ticket?.revisionId??"new")} lines={lines} disabled={busy||!!approved} onReplace={line=>{if(!busy&&!approved){setLines([line]);setDirty(true);}}}/>
+          <TradeTakeoff key={"takeoff:"+workspaceId+":"+(ticket?.revisionId??"new")+":"+draftSession} rates={rates.map(r=>({id:r.id,label:r.label,unit:r.unit,unitPriceCents:r.unit_price_cents,kind:r.kind,taxBasis:r.tax_basis}))} lines={lines} disabled={busy||!!approved} onAdd={line=>{if(!busy&&!approved){setLines(old=>[...old,line]);setDirty(true);}}}/>
+          <JobCosting key={"cost:"+workspaceId+":"+(ticket?.revisionId??"new")+":"+draftSession} lines={lines} disabled={busy||!!approved} onReplace={line=>{if(!busy&&!approved){setLines([line]);setDirty(true);}}}/>
           <article className="panel"><h2>Pricing and quantities</h2>{lines.map((line,i)=><div className="line-editor" key={line.id}>
             <div className="line-title"><strong>Line {i+1}</strong><button className="text-button" disabled={!!approved||lines.length===1} onClick={()=>{setLines(old=>old.filter(l=>l.id!==line.id));setDirty(true);}}>Remove</button></div>
             <label>Description<input value={line.label} disabled={!!approved} onChange={e=>updateLine(line.id,{label:e.target.value})}/></label>
