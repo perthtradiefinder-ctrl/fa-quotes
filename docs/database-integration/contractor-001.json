@@ -1,0 +1,320 @@
+{
+  "status": "draft-not-applied",
+  "contractor": "001",
+  "workspaceId": null,
+  "trade": "paving",
+  "labour": {
+    "paverHourlyCents": 4500,
+    "labourerHourlyCents": 3500,
+    "hoursPerDay": 8
+  },
+  "productivity": {
+    "solo": 20,
+    "paverLabourer": 50,
+    "twoPaversLabourer": 60
+  },
+  "materialMarkupPercent": 0,
+  "overhead": null,
+  "gstRegistered": null,
+  "services": [
+    {
+      "id": "grass",
+      "units": [
+        "m2"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "paving-removal",
+      "units": [
+        "m2"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "concrete-removal",
+      "units": [
+        "m2"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "excavation",
+      "units": [
+        "m3",
+        "hour"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "disposal",
+      "units": [
+        "m3",
+        "load"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "skip",
+      "units": [
+        "each"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "handling",
+      "units": [
+        "fixed",
+        "m3"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "roadbase",
+      "units": [
+        "m3",
+        "tonne"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "cracker",
+      "units": [
+        "m3",
+        "tonne"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "sand",
+      "units": [
+        "m3"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "compaction",
+      "units": [
+        "m2"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "standard",
+      "units": [
+        "m2"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "large",
+      "units": [
+        "m2"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "stone",
+      "units": [
+        "m2"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "crazy",
+      "units": [
+        "m2"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "relay",
+      "units": [
+        "m2"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "herringbone",
+      "units": [
+        "m2"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "straight-cut",
+      "units": [
+        "lm"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "curve-cut",
+      "units": [
+        "lm"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "border",
+      "units": [
+        "lm"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "haunch",
+      "units": [
+        "lm"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "jointing",
+      "units": [
+        "bag",
+        "m2"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "seal",
+      "units": [
+        "m2"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "soakwell",
+      "units": [
+        "each"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "downpipe",
+      "units": [
+        "each"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "pipe",
+      "units": [
+        "lm"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "strip",
+      "units": [
+        "lm"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "excavator",
+      "units": [
+        "hour",
+        "day"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "skid",
+      "units": [
+        "hour",
+        "day"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "compactor",
+      "units": [
+        "day"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "saw",
+      "units": [
+        "day"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "delivery",
+      "units": [
+        "fixed"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "access",
+      "units": [
+        "fixed",
+        "hour"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "travel",
+      "units": [
+        "fixed",
+        "km"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "labour",
+      "units": [
+        "hour"
+      ],
+      "costCents": null,
+      "sellCents": null
+    },
+    {
+      "id": "minimum",
+      "units": [
+        "fixed"
+      ],
+      "costCents": null,
+      "sellCents": null
+    }
+  ],
+  "note": "No illustrative selling rates are approved. Confirm workspace and rates before import."
+}
