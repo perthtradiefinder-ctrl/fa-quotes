@@ -1,0 +1,42 @@
+-- Staging seed draft; apply only after reviewed schema is installed.
+-- No prices are seeded. Existing entries are preserved.
+begin;
+insert into public.hava_master_services (id,name,category) values
+('grass','Grass removal','Preparation'),
+('paving-removal','Existing paving removal','Preparation'),
+('concrete-removal','Concrete removal','Preparation'),
+('excavation','Excavation','Preparation'),
+('disposal','Soil disposal','Preparation'),
+('skip','Skip bin','Preparation'),
+('handling','Disposal handling','Preparation'),
+('roadbase','Road base','Base'),
+('cracker','Cracker dust','Base'),
+('sand','Yellow sand','Base'),
+('compaction','Levelling and compaction','Base'),
+('standard','Standard paving','Installation'),
+('large','Large-format paving','Installation'),
+('stone','Natural stone','Installation'),
+('crazy','Crazy paving','Installation'),
+('relay','Lift and relay','Installation'),
+('herringbone','Herringbone','Installation'),
+('straight-cut','Straight cuts','Finishing'),
+('curve-cut','Curved cuts','Finishing'),
+('border','Border installation','Finishing'),
+('haunch','Haunching','Finishing'),
+('jointing','Jointing sand','Finishing'),
+('seal','Sealing','Finishing'),
+('soakwell','Soakwells','Drainage'),
+('downpipe','Downpipe connections','Drainage'),
+('pipe','Stormwater pipe','Drainage'),
+('strip','Strip drains','Drainage'),
+('excavator','Excavator','Machinery'),
+('skid','Skid steer','Machinery'),
+('compactor','Compactor','Machinery'),
+('saw','Brick saw','Machinery'),
+('delivery','Delivery','Other'),
+('access','Difficult access','Other'),
+('travel','Travel','Other'),
+('labour','Additional labour','Other'),
+('minimum','Minimum job charge','Other')
+on conflict (id) do nothing;
+commit;
