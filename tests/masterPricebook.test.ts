@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {masterPricebook,resolvePricebook,type ContractorRate,type CustomItem} from '../src/domain/masterPricebook.ts';
+const rate:ContractorRate={contractorId:'001',itemId:'standard',unit:'m2',costCents:2500,sellCents:4000,includesLabour:true,includesMaterials:false,active:true};
+const custom:CustomItem={id:'coping',name:'Pool coping',category:'Installation',units:['lm'],aliases:['pool edge'],contractorId:'001',active:true};
+test('36 unique master services',()=>{assert.equal(masterPricebook.length,36);assert.equal(new Set(masterPricebook.map(i=>i.id)).size,36)});
+test('contractor rates filtered',()=>{assert.equal(resolvePricebook('002',[rate]).flatMap(i=>i.rates).length,0);assert.equal(resolvePricebook('001',[rate]).flatMap(i=>i.rates).length,1)});
+test('custom items filtered',()=>{assert.ok(resolvePricebook('001',[],[custom]).some(i=>i.id==='coping'));assert.ok(!resolvePricebook('002',[],[custom]).some(i=>i.id==='coping'))});
+test('inactive rates excluded',()=>assert.equal(resolvePricebook('001',[{...rate,active:false}]).flatMap(i=>i.rates).length,0));
+test('invalid units rejected',()=>assert.throws(()=>resolvePricebook('001',[{...rate,unit:'day'}])));
+test('negative prices rejected',()=>assert.throws(()=>resolvePricebook('001',[{...rate,sellCents:-1}])));
+test('duplicate rates rejected',()=>assert.throws(()=>resolvePricebook('001',[rate,rate])));
+test('duplicate custom IDs rejected',()=>assert.throws(()=>resolvePricebook('001',[],[custom,custom])));
+test('unknown prices stay unknown',()=>assert.equal(resolvePricebook('001',[{...rate,sellCents:null}]).flatMap(i=>i.rates)[0].sellCents,null));

@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {contractorQuote,type ContractorQuoteInput} from '../src/domain/contractorPricing.ts';
+const input:ContractorQuoteInput={method:'lay_only',quantityMilli:50000,rateCents:4000,materialSellCents:87600,minimumCents:0,charges:[{id:'extras',sellCents:245100,costCents:110000,includedInBase:false}],baseCostCents:200000,gstRegistered:true,areaMilli:50000};
+test('paving example',()=>{const r=contractorQuote(input);assert.equal(r.totalCents,489610);assert.equal(r.profitCents,135100);assert.equal(r.breakEvenPerM2Cents,6200);});
+test('supply and lay',()=>assert.equal(contractorQuote({...input,method:'supply_and_lay',rateCents:9500,charges:[]}).subtotalCents,475000));
+test('separate materials',()=>assert.equal(contractorQuote({...input,method:'labour_materials',charges:[]}).subtotalCents,287600));
+test('time based',()=>assert.equal(contractorQuote({...input,method:'time',quantityMilli:16000,rateCents:7500,charges:[]}).subtotalCents,120000));
+test('minimum and override',()=>{assert.equal(contractorQuote({...input,minimumCents:500000}).subtotalCents,500000);assert.ok(contractorQuote({...input,minimumCents:500000,fixedOverrideCents:100000}).warnings.includes('Override below minimum'));});
+test('included charge not duplicated',()=>assert.equal(contractorQuote({...input,charges:[{...input.charges[0],includedInBase:true}]}).subtotalCents,200000));
+test('unknown cost not treated as profit',()=>assert.equal(contractorQuote({...input,baseCostCents:null}).profitCents,null));
+test('loss warning',()=>assert.ok(contractorQuote({...input,fixedOverrideCents:100000}).warnings.includes('Below break-even')));
+test('no GST for unregistered contractor',()=>assert.equal(contractorQuote({...input,gstRegistered:false}).gstCents,0));
+test('duplicate charge rejected',()=>assert.throws(()=>contractorQuote({...input,charges:[input.charges[0],input.charges[0]]})));

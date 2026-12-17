@@ -1,0 +1,10 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {pavingPreparation} from '../src/domain/pavingPreparation.ts';
+const input={areaM2:40,surface:'grass' as const,paverMm:60,beddingMm:30,newBaseMm:0,haunchM:21,cementCoverageM:20,disposalRatePerM3:100,handlingFee:50};
+test('existing base, no spoil uplift',()=>{const r=pavingPreparation(input);assert.equal(r.excavationMm,90);assert.equal(r.disposalM3,3.6);assert.equal(r.compactionM2,40);assert.equal(r.disposalCostCents,36000);assert.equal(r.handlingCostCents,5000);});
+test('new base increases excavation',()=>assert.equal(pavingPreparation({...input,newBaseMm:100}).excavationM3,7.6));
+test('cement rounds up',()=>assert.equal(pavingPreparation(input).cementBags,2));
+test('demolition requires review',()=>assert.equal(pavingPreparation({...input,surface:'concrete'}).requiresDemolitionReview,true));
+test('invalid depth rejected',()=>assert.throws(()=>pavingPreparation({...input,excavationOverrideMm:-1})));
+test('zero excavation has no waste handling charge',()=>assert.equal(pavingPreparation({...input,excavationOverrideMm:0}).handlingCostCents,0));
