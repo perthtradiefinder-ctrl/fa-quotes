@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+
 
 export const PRICING_ENGINE_VERSION = "pricing-v2" as const;
 export const QUANTITY_SCALE = 100_000n;
@@ -197,7 +197,7 @@ function deepFreeze<T>(value: T): Readonly<T> {
   return value as Readonly<T>;
 }
 
-export function calculateQuote(input: PricingInput): PricingResult {
+export async function calculateQuote(input: PricingInput): Promise<PricingResult> {
   const businessId = assertNonEmpty(input.businessId, "businessId", 100);
   if (input.currencyCode !== "AUD") throw new TypeError("currencyCode must be AUD");
   assertSafeInteger(input.gstRateBasisPoints, "gstRateBasisPoints", 0, 10_000);
@@ -310,7 +310,8 @@ export function calculateQuote(input: PricingInput): PricingResult {
     depositItemTypes,
     lines: normalizedLines,
   };
-  const inputHash = createHash("sha256").update(stableStringify(inputSnapshot)).digest("hex");
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(stableStringify(inputSnapshot)));
+  const inputHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
   const subtotal = results.reduce((sum, line) => sum + BigInt(line.lineSellCentsExGst), 0n);
   const gst = results.reduce((sum, line) => sum + BigInt(line.gstCents), 0n);
   const total = subtotal + gst;
