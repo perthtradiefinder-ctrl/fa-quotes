@@ -46,7 +46,7 @@ function quote(overrides: Partial<PricingInput> = {}): PricingInput {
 test("pins pricing-v2 to the matching Supabase compatibility migration", async () => {
   assert.equal(PRICING_ENGINE_VERSION, "pricing-v2");
   const migration = await readFile(
-    new URL("../supabase/migrations/20260824140758_pricing_v2_quantity_scale_compatibility.sql", import.meta.url),
+    new URL("../docs/makquote-recovery/20260824140758_pricing_v2_quantity_scale_compatibility.sql", import.meta.url),
     "utf8"
   );
   assert.match(migration, /calculation_version = 'pricing-v1'/);
@@ -56,26 +56,26 @@ test("pins pricing-v2 to the matching Supabase compatibility migration", async (
   assert.match(migration, /'calculationVersion', calculation_version/);
 });
 
-test("parses quantities into exact hundred-thousandths", () => {
+test("parses quantities into exact hundred-thousandths", async () => {
   assert.equal(decimalQuantityToMicrounits("12.34567"), 1_234_567n);
   assert.equal(decimalQuantityToMicrounits("0.00001"), 1n);
 });
 
-test("rejects floating-point, scientific and over-precision quantity inputs", () => {
+test("rejects floating-point, scientific and over-precision quantity inputs", async () => {
   assert.throws(() => decimalQuantityToMicrounits("1e2"), /decimal string/);
   assert.throws(() => decimalQuantityToMicrounits("1.000001"), /decimal string/);
   assert.throws(() => decimalQuantityToMicrounits("0"), /greater than zero/);
 });
 
-test("parses AUD input to exact cents and formats only at the boundary", () => {
+test("parses AUD input to exact cents and formats only at the boundary", async () => {
   assert.equal(audDollarsToCents("95.10"), 9510);
   assert.equal(audDollarsToCents("95.1"), 9510);
   assert.equal(formatAudCents(1_234_567), "$12,345.67");
   assert.throws(() => audDollarsToCents("95.101"), /two decimal places/);
 });
 
-test("calculates the paving cost-plus golden example", () => {
-  const result = calculateQuote(quote());
+test("calculates the paving cost-plus golden example", async () => {
+  const result = await calculateQuote(quote());
   assert.equal(result.calculationVersion, PRICING_ENGINE_VERSION);
   assert.equal(result.lines[0].quantityMicrounits, "1000000");
   assert.equal(result.lines[0].costQuantityMicrounits, "1100000");
@@ -86,8 +86,8 @@ test("calculates the paving cost-plus golden example", () => {
   assert.equal(result.grossMarginBasisPoints, 2308);
 });
 
-test("fixed sell rates bill base quantity while waste affects known cost only", () => {
-  const result = calculateQuote(quote({
+test("fixed sell rates bill base quantity while waste affects known cost only", async () => {
+  const result = await calculateQuote(quote({
     lines: [line({
       quantity: "10.5",
       pricingMode: "fixed_sell",
@@ -102,14 +102,14 @@ test("fixed sell rates bill base quantity while waste affects known cost only", 
   assert.equal(result.totalCentsIncGst, 109_725);
 });
 
-test("uses a line markup override without mutating the global default", () => {
-  const result = calculateQuote(quote({ lines: [line({ markupBasisPoints: 5000 })] }));
+test("uses a line markup override without mutating the global default", async () => {
+  const result = await calculateQuote(quote({ lines: [line({ markupBasisPoints: 5000 })] }));
   assert.equal(result.lines[0].lineSellCentsExGst, 52_800);
   assert.equal(result.inputSnapshot.defaultMarkupBasisPoints, 3000);
 });
 
-test("rounds fractional cents half-up", () => {
-  const result = calculateQuote(quote({
+test("rounds fractional cents half-up", async () => {
+  const result = await calculateQuote(quote({
     gstRegistered: false,
     lines: [line({
       quantity: "0.5",
@@ -122,8 +122,8 @@ test("rounds fractional cents half-up", () => {
   assert.equal(result.subtotalCentsExGst, 1);
 });
 
-test("calculates GST per line and respects GST-free lines", () => {
-  const result = calculateQuote(quote({
+test("calculates GST per line and respects GST-free lines", async () => {
+  const result = await calculateQuote(quote({
     lines: [
       line({ lineId: "gst", quantity: "1", pricingMode: "fixed_sell", unitCostCentsExGst: 100, unitSellCentsExGst: 100, wasteBasisPoints: 0 }),
       line({ lineId: "free", quantity: "1", pricingMode: "fixed_sell", unitCostCentsExGst: 100, unitSellCentsExGst: 100, wasteBasisPoints: 0, gstApplicable: false }),
@@ -134,27 +134,27 @@ test("calculates GST per line and respects GST-free lines", () => {
   assert.equal(result.totalCentsIncGst, 210);
 });
 
-test("charges no GST when the business is not GST registered", () => {
-  const result = calculateQuote(quote({ gstRegistered: false }));
+test("charges no GST when the business is not GST registered", async () => {
+  const result = await calculateQuote(quote({ gstRegistered: false }));
   assert.equal(result.gstCents, 0);
   assert.equal(result.totalCentsIncGst, result.subtotalCentsExGst);
 });
 
-test("calculates a material deposit from GST-inclusive eligible lines", () => {
-  const result = calculateQuote(quote({ depositBasisPoints: 2000 }));
+test("calculates a material deposit from GST-inclusive eligible lines", async () => {
+  const result = await calculateQuote(quote({ depositBasisPoints: 2000 }));
   assert.equal(result.depositCentsIncGst, 10_067);
 });
 
-test("excludes non-material lines from a material deposit", () => {
-  const result = calculateQuote(quote({
+test("excludes non-material lines from a material deposit", async () => {
+  const result = await calculateQuote(quote({
     depositBasisPoints: 5000,
     lines: [line({ itemType: "labour" })],
   }));
   assert.equal(result.depositCentsIncGst, 0);
 });
 
-test("marks quote cost and profit incomplete when a fixed sell line has no cost", () => {
-  const result = calculateQuote(quote({
+test("marks quote cost and profit incomplete when a fixed sell line has no cost", async () => {
+  const result = await calculateQuote(quote({
     lines: [line({ pricingMode: "fixed_sell", unitCostCentsExGst: null, unitSellCentsExGst: 9500 })],
   }));
   assert.equal(result.costStatus, "incomplete");
@@ -163,8 +163,8 @@ test("marks quote cost and profit incomplete when a fixed sell line has no cost"
   assert.equal(result.grossMarginBasisPoints, null);
 });
 
-test("supports negative gross profit and margin without hiding it", () => {
-  const result = calculateQuote(quote({
+test("supports negative gross profit and margin without hiding it", async () => {
+  const result = await calculateQuote(quote({
     gstRegistered: false,
     lines: [line({ pricingMode: "fixed_sell", unitCostCentsExGst: 200, unitSellCentsExGst: 100, wasteBasisPoints: 0 })],
   }));
@@ -172,62 +172,58 @@ test("supports negative gross profit and margin without hiding it", () => {
   assert.equal(result.grossMarginBasisPoints, -10_000);
 });
 
-test("requires a fixed sell rate for fixed_sell", () => {
-  assert.throws(
-    () => calculateQuote(quote({ lines: [line({ pricingMode: "fixed_sell", unitSellCentsExGst: null })] })),
+test("requires a fixed sell rate for fixed_sell", async () => {
+  await assert.rejects(() => calculateQuote(quote({ lines: [line({ pricingMode: "fixed_sell", unitSellCentsExGst: null })] })),
     /required for fixed_sell/
   );
 });
 
-test("requires a cost and rejects an ambiguous sell rate for cost_plus", () => {
-  assert.throws(
-    () => calculateQuote(quote({ lines: [line({ unitCostCentsExGst: null })] })),
+test("requires a cost and rejects an ambiguous sell rate for cost_plus", async () => {
+  await assert.rejects(() => calculateQuote(quote({ lines: [line({ unitCostCentsExGst: null })] })),
     /required for cost_plus/
   );
-  assert.throws(
-    () => calculateQuote(quote({ lines: [line({ unitSellCentsExGst: 100 })] })),
+  await assert.rejects(() => calculateQuote(quote({ lines: [line({ unitSellCentsExGst: 100 })] })),
     /must be null for cost_plus/
   );
 });
 
-test("rejects duplicate line identifiers", () => {
-  assert.throws(() => calculateQuote(quote({ lines: [line(), line()] })), /duplicate lineId/);
+test("rejects duplicate line identifiers", async () => {
+  await assert.rejects(() => calculateQuote(quote({ lines: [line(), line()] })), /duplicate lineId/);
 });
 
-test("rejects empty quotes and invalid basis-point inputs", () => {
-  assert.throws(() => calculateQuote(quote({ lines: [] })), /between 1 and 500/);
-  assert.throws(() => calculateQuote(quote({ gstRateBasisPoints: 10_001 })), /gstRateBasisPoints/);
-  assert.throws(() => calculateQuote(quote({ depositBasisPoints: -1 })), /depositBasisPoints/);
-  assert.throws(() => calculateQuote(quote({ lines: [line({ wasteBasisPoints: 10_001 })] })), /wasteBasisPoints/);
+test("rejects empty quotes and invalid basis-point inputs", async () => {
+  await assert.rejects(() => calculateQuote(quote({ lines: [] })), /between 1 and 500/);
+  await assert.rejects(() => calculateQuote(quote({ gstRateBasisPoints: 10_001 })), /gstRateBasisPoints/);
+  await assert.rejects(() => calculateQuote(quote({ depositBasisPoints: -1 })), /depositBasisPoints/);
+  await assert.rejects(() => calculateQuote(quote({ lines: [line({ wasteBasisPoints: 10_001 })] })), /wasteBasisPoints/);
 });
 
-test("rejects unknown units, item types and currencies", () => {
-  assert.throws(() => calculateQuote(quote({ lines: [line({ unitCode: "bucket" })] })), /unitCode/);
-  assert.throws(() => calculateQuote(quote({ lines: [line({ itemType: "mystery" })] })), /itemType/);
-  assert.throws(() => calculateQuote({ ...quote(), currencyCode: "USD" as "AUD" }), /currencyCode/);
+test("rejects unknown units, item types and currencies", async () => {
+  await assert.rejects(() => calculateQuote(quote({ lines: [line({ unitCode: "bucket" })] })), /unitCode/);
+  await assert.rejects(() => calculateQuote(quote({ lines: [line({ itemType: "mystery" })] })), /itemType/);
+  await assert.rejects(() => calculateQuote({ ...quote(), currencyCode: "USD" as "AUD" }), /currencyCode/);
 });
 
-test("normalizes semantically equal quantities to the same input hash", () => {
-  const first = calculateQuote(quote({ lines: [line({ quantity: "10.0" })] }));
-  const second = calculateQuote(quote({ lines: [line({ quantity: "10.00000" })] }));
+test("normalizes semantically equal quantities to the same input hash", async () => {
+  const first = await calculateQuote(quote({ lines: [line({ quantity: "10.0" })] }));
+  const second = await calculateQuote(quote({ lines: [line({ quantity: "10.00000" })] }));
   assert.equal(first.inputHash, second.inputHash);
   assert.equal(first.inputSnapshot.lines[0].quantity, "10");
 });
 
-test("is deterministic, does not mutate inputs and freezes snapshots", () => {
+test("is deterministic, does not mutate inputs and freezes snapshots", async () => {
   const input = quote();
   const original = structuredClone(input);
-  const first = calculateQuote(input);
-  const second = calculateQuote(input);
+  const first = await calculateQuote(input);
+  const second = await calculateQuote(input);
   assert.deepEqual(first, second);
   assert.deepEqual(input, original);
   assert.equal(Object.isFrozen(first), true);
   assert.equal(Object.isFrozen(first.inputSnapshot.lines[0]), true);
 });
 
-test("rejects results that exceed JavaScript safe integer output", () => {
-  assert.throws(
-    () => calculateQuote(quote({
+test("rejects results that exceed JavaScript safe integer output", async () => {
+  await assert.rejects(() => calculateQuote(quote({
       lines: [line({
         quantity: "1000000000",
         pricingMode: "fixed_sell",
