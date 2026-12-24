@@ -40,7 +40,7 @@ export async function propose(task,source,request=fetch){
     method:'POST',redirect:'error',signal:AbortSignal.timeout(90000),
     headers:{'Content-Type':'application/json'},
     body:JSON.stringify({model:'qwen2.5-coder:7b',stream:false,options:{num_predict:1800},
-      prompt:'Return a unified TypeScript diff only. No commands. Task: '+task.goal+'\nFile: '+task.file+'\n'+source})
+      prompt:'Return one plain unified diff only starting with --- a/PATH and +++ b/PATH then @@ hunks. Substitute the supplied file path. No fences or commands. Task: '+task.goal+'\nFile: '+task.file+'\n'+source})
   });
   if(!response.ok)throw Error('Local provider unavailable');
   const {response:diff}=await response.json();
