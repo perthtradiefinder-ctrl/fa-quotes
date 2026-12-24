@@ -273,7 +273,7 @@ export async function calculateQuote(input: PricingInput): Promise<PricingResult
       ? divideRoundHalfUp(lineSell * BigInt(input.gstRateBasisPoints), BASIS_POINT_SCALE)
       : 0n;
 
-    const normalizedLine: PricingLineInput = {
+    const normalizedLine = {
       lineId,
       itemCode,
       itemName,
@@ -287,7 +287,7 @@ export async function calculateQuote(input: PricingInput): Promise<PricingResult
       markupBasisPoints: line.pricingMode === "cost_plus" ? markupBasisPoints : null,
       gstApplicable,
       source,
-    };
+    } satisfies PricingLineInput;
     normalizedLines.push(normalizedLine);
     results.push({
       ...normalizedLine,
