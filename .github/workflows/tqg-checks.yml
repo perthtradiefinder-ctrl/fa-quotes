@@ -1,0 +1,28 @@
+name: TQG engineering verification
+on:
+  push:
+    branches: [dev/tqg-auto-005-remote-checks]
+permissions:
+  contents: read
+concurrency:
+  group: tqg-auto-005
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test engineering/*.test.mjs
+      - name: Verify queue and restart without model calls
+        run: |
+          node engineering/worker.mjs > "$RUNNER_TEMP/first.json"
+          node engineering/worker.mjs > "$RUNNER_TEMP/second.json"
+          cmp "$RUNNER_TEMP/first.json" "$RUNNER_TEMP/second.json"
+          node -e "const {summary}=require(process.env.RUNNER_TEMP+'/first.json'); for(const t of summary) console.log(t.id,t.state); if(summary.filter(t=>t.state==='passed').length<3)process.exit(1)"
