@@ -235,3 +235,16 @@ test("rejects results that exceed JavaScript safe integer output", async () => {
     /safe integer range/
   );
 });
+
+test("omitted pricing options normalise exactly like explicit defaults", async () => {
+  const missing = line();
+  delete missing.wasteBasisPoints;
+  delete missing.gstApplicable;
+  const result = await calculateQuote(quote({ lines: [missing] }));
+  const explicit = await calculateQuote(quote({ lines: [line({
+    wasteBasisPoints: 0, markupBasisPoints: 3000, gstApplicable: true,
+  })] }));
+  assert.deepEqual(result, explicit);
+  assert.equal(result.lines[0].costQuantityMicrounits, "1000000");
+  assert.equal(result.totalCentsIncGst, 45760);
+});
