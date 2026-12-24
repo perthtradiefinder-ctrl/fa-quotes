@@ -1,0 +1,6 @@
+[
+  {"id":"BASELINE","kind":"check","needs":[]},
+  {"id":"PATIO-001","kind":"fixture","needs":["BASELINE"],"area":50,"rateCents":4500,"expectedCents":225000},
+  {"id":"QUALITY","kind":"check","needs":["PATIO-001"]},
+  {"id":"RATES-003","kind":"proposal","needs":["QUALITY"],"file":"src/domain/contractorRateReview.ts","goal":"Propose a backwards-compatible way to deduplicate repeated missing rate notices by service and unit. Preserve explicit zero, business isolation and readiness rules. Do not introduce default rates."}
+]
