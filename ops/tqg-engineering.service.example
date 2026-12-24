@@ -1,0 +1,23 @@
+[Unit]
+Description=The Quote Guy development checks
+StartLimitIntervalSec=600
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=tqg
+WorkingDirectory=/srv/tqg
+ExecStart=/usr/bin/node /srv/tqg/engineering/worker.mjs --watch
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateNetwork=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/srv/tqg/.tqg-local
+UMask=0077
+MemoryMax=2G
+
+[Install]
+WantedBy=multi-user.target
